@@ -1,0 +1,108 @@
+[MASTER]
+# Use multiple processes to speed up Pylint
+jobs=4
+
+# Pickle collected data for later comparisons
+persistent=yes
+
+# List of plugins (as comma separated values of python module names)
+load-plugins=
+
+[MESSAGES CONTROL]
+# Disable specific warnings
+disable=
+    C0330,  # Wrong hanging indentation before block (add 4 spaces)
+    C0326,  # No space allowed around keyword argument assignment
+    R0801,  # Similar lines in files (duplicate code detection can be noisy)
+
+[REPORTS]
+# Set the output format
+output-format=colorized
+
+# Include message's id in output
+include-ids=yes
+
+# Tells whether to display a full report or only the messages
+reports=yes
+
+[BASIC]
+# Good variable names which should always be accepted
+good-names=i,j,k,cm,ci,x,y,n,m,df,f,ax
+
+# Regular expression matching correct function names (Google style: lowercase_with_underscores)
+function-rgx=[a-z_][a-z0-9_]{2,50}$
+
+# Regular expression matching correct variable names (Google style: lowercase_with_underscores)
+variable-rgx=[a-z_][a-z0-9_]{0,30}$
+
+# Regular expression matching correct constant names (Google style: UPPER_CASE)
+const-rgx=(([A-Z_][A-Z0-9_]*)|(__.*__))$
+
+# Regular expression matching correct class names (Google style: CapWords)
+class-rgx=[A-Z_][a-zA-Z0-9]+$
+
+# Regular expression matching correct module names (Google style: lowercase_with_underscores)
+module-rgx=(([a-z_][a-z0-9_]*)|([A-Z][a-zA-Z0-9]+))$
+
+[FORMAT]
+# Maximum number of characters on a single line (Google style: 80)
+max-line-length=100
+
+# Maximum number of lines in a module
+max-module-lines=1500
+
+# String used as indentation unit (4 spaces per Google style)
+indent-string='    '
+
+# Number of spaces of indent required inside a hanging or continued line
+indent-after-paren=4
+
+[DESIGN]
+# Maximum number of arguments for function / method
+max-args=8
+
+# Maximum number of attributes for a class
+max-attributes=10
+
+# Minimum number of public methods for a class
+min-public-methods=1
+
+# Maximum number of public methods for a class
+max-public-methods=30
+
+# Maximum number of return / yield for function / method body
+max-returns=6
+
+# Maximum number of branch for function / method body
+max-branches=15
+
+# Maximum number of statements in function / method body
+max-statements=60
+
+# Maximum number of parents for a class
+max-parents=7
+
+# Maximum number of local variables for function / method body
+max-locals=20
+
+[TYPECHECK]
+# List of members which are set dynamically and missed by pylint inference
+generated-members=numpy.*,np.*
+
+[IMPORTS]
+# Deprecated modules which should not be used
+deprecated-modules=optparse,imp
+
+[CLASSES]
+# List of method names used to declare (i.e. assign) instance attributes.
+defining-attr-methods=__init__,__new__,setUp
+
+# List of valid names for the first argument in a class method.
+valid-classmethod-first-arg=cls
+
+# List of valid names for the first argument in a metaclass class method.
+valid-metaclass-classmethod-first-arg=mcs
+
+[EXCEPTIONS]
+# Exceptions that will emit a warning when being caught
+overgeneral-exceptions=BaseException,Exception
