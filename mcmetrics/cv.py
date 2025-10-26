@@ -6,11 +6,7 @@ quantification with scikit-learn cross-validation workflows.
 
 from typing import Optional, Union, List, Dict, Any
 import numpy as np
-from sklearn.model_selection import (
-    KFold,
-    StratifiedKFold,
-    BaseCrossValidator
-)
+from sklearn.model_selection import StratifiedKFold, BaseCrossValidator
 from sklearn.base import BaseEstimator, clone
 
 from mcmetrics import constants
@@ -98,7 +94,7 @@ class CVMetrics:
         self.aggregated_results: Dict[str, Any] = {}
         self._is_fitted = False
 
-    def fit(self,
+    def fit(self,  # pylint: disable=invalid-name
             X: np.ndarray,
             y: np.ndarray,
             ci: float = constants.DEFAULT_CI) -> 'CVMetrics':

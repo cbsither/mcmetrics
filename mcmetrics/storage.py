@@ -328,7 +328,10 @@ class StreamingStorage(SampleStorage):
         for metric, stats in self._stats.items():
             # Calculate final statistics
             mean = stats['mean']
-            variance = stats['m2'] / (self._sample_count - 1) if self._sample_count > 1 else np.zeros_like(mean)
+            if self._sample_count > 1:
+                variance = stats['m2'] / (self._sample_count - 1)
+            else:
+                variance = np.zeros_like(mean)
             std = np.sqrt(variance)
 
             # Calculate quantiles from stored values

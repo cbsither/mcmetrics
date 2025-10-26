@@ -8,7 +8,6 @@ from typing import Optional
 from concurrent.futures import ThreadPoolExecutor, as_completed
 import numpy as np
 
-from mcmetrics import constants
 from mcmetrics import utils
 from mcmetrics.storage import SampleStorage
 

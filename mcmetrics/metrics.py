@@ -5,7 +5,7 @@ metrics from confusion matrix posterior samples. Supports both storage-based
 and streaming computation modes.
 """
 
-from typing import Dict, List, Optional, Any, Tuple
+from typing import Dict, List, Optional, Any
 import numpy as np
 
 from mcmetrics import constants
