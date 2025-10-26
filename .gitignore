@@ -7,3 +7,4 @@ _Readme_Old.md
 /build
 /dist
 /mcmetrics/__pycache__
+mcmetrics-*/
