@@ -8,7 +8,13 @@ from typing import Optional, Tuple, Union
 import os
 import multiprocessing
 import numpy as np
-from scipy.signal import savgol_filter
+
+# Optional scipy dependency for advanced smoothing
+try:
+    from scipy.signal import savgol_filter
+    HAS_SCIPY = True
+except ImportError:
+    HAS_SCIPY = False
 
 from mcmetrics import constants
 
@@ -205,23 +211,41 @@ def get_optimal_thread_count(n_samples: int,
 def smooth_histogram(hist: np.ndarray,
                      window: int = 51,
                      polyorder: int = 3) -> np.ndarray:
-    """Smooth histogram using Savitzky-Golay filter.
+    """Smooth histogram using Savitzky-Golay filter or simple moving average.
 
     Args:
         hist: Histogram values.
         window: Window size (must be odd).
-        polyorder: Polynomial order for smoothing.
+        polyorder: Polynomial order for smoothing (only used if scipy available).
 
     Returns:
         Smoothed histogram values.
+
+    Note:
+        Uses scipy's Savitzky-Golay filter if available, otherwise falls back
+        to simple moving average.
     """
+    if HAS_SCIPY:
+        # Use scipy's Savitzky-Golay filter
+        if window % 2 == 0:
+            window += 1  # Ensure window is odd
+
+        if len(hist) < window:
+            window = len(hist) if len(hist) % 2 == 1 else len(hist) - 1
+
+        return savgol_filter(hist, window, polyorder)
+
+    # Fallback: simple moving average
     if window % 2 == 0:
-        window += 1  # Ensure window is odd
+        window += 1
 
     if len(hist) < window:
-        window = len(hist) if len(hist) % 2 == 1 else len(hist) - 1
+        return hist
 
-    return savgol_filter(hist, window, polyorder)
+    # Use numpy convolution for moving average
+    kernel = np.ones(window) / window
+    smoothed = np.convolve(hist, kernel, mode='same')
+    return smoothed
 
 
 def get_temp_file_path(prefix: str = 'mcmetrics',
