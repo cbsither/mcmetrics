@@ -1,28 +1,61 @@
-"""
-Monte Carlo Metrics
+"""Monte Carlo Metrics - Bayesian uncertainty quantification for ML metrics.
 
-Bayesian resampling utilities for confusion matrix based model evaluation.
+MCMetrics uses Bayesian inference to calculate conditional performance metric
+uncertainty with respect to sample size. It provides credible intervals for
+machine learning classification metrics using Dirichlet posterior distributions.
+
+Example:
+    >>> from mcmetrics import MCMetrics
+    >>> model = MCMetrics(cm=confusion_matrix, model_name="my_model")
+    >>> model.sample(n=100_000)
+    >>> model.calculate_metric('sensitivity')
+    >>> results = model.get_results('sensitivity')
 """
 
-# public objects
 from importlib.metadata import version, PackageNotFoundError
-from .main import MCMetrics                                  # <- your class
 
-# Optional: convenience factory so users can write mcm(...)
-def mcmetrics(*args, **kwargs):
-    """Shorthand factory: returns `MCMetrics(*args, **kwargs)`."""
-    return MCMetrics(*args, **kwargs)
+# Core classes
+from .core import MCMetrics, mcmetrics, mc
+from .cv import CVMetrics
 
-# Alias people seem to try
-mc = mcmetrics
+# Component classes (for advanced users)
+from .sampler import Sampler
+from .metrics import MetricsCalculator
+from .storage import (
+    SampleStorage,
+    InMemoryStorage,
+    HDF5Storage,
+    StreamingStorage,
+    StorageFactory
+)
 
-# exported by `from mcmetrics import *`
-__all__ = ["MCMetrics", "mcmetrics", "mc"]
+# Configuration
+from . import constants
 
-# version string
+# Version string
 try:
-    # if installed from a wheel
     __version__ = version(__name__)
 except PackageNotFoundError:
-    # running from a source tree / editable install
-    __version__ = "0.0.0+dev"
+    __version__ = "1.0.1"  # Fallback for development
+
+# Public API
+__all__ = [
+    # Main classes
+    "MCMetrics",
+    "CVMetrics",
+    # Convenience functions
+    "mcmetrics",
+    "mc",
+    # Component classes
+    "Sampler",
+    "MetricsCalculator",
+    "SampleStorage",
+    "InMemoryStorage",
+    "HDF5Storage",
+    "StreamingStorage",
+    "StorageFactory",
+    # Configuration
+    "constants",
+    # Version
+    "__version__",
+]
