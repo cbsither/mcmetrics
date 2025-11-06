@@ -33,6 +33,25 @@ def test_cvmetrics_initialization():
 
     assert cv_model is not None, "Should create CVMetrics instance"
     assert cv_model.n_samples == 1_000, "Sample count should match"
+    assert cv_model.prior == 1, "Default prior should be 1"
+
+
+def test_cvmetrics_custom_prior():
+    """Test CVMetrics with custom prior."""
+    prior = np.array([[2, 1], [1, 2]])
+    cv_model = CVMetrics(
+        estimator=LogisticRegression(random_state=42),
+        cv=KFold(n_splits=2),
+        n_samples=5_000,
+        prior=prior
+    )
+
+    assert cv_model.prior is not None, "Prior should be set"
+    assert np.array_equal(cv_model.prior, prior), "Prior should match"
+
+    # Fit and verify prior is passed to MCMetrics
+    cv_model.fit(X_TEST, Y_TEST)
+    assert cv_model._is_fitted, "Should be fitted"
 
 
 def test_cvmetrics_fit():

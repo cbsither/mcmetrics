@@ -56,7 +56,8 @@ class CVMetrics:
                  n_samples: int = 100_000,
                  metrics: Optional[Union[str, List[str]]] = None,
                  class_names: Optional[List[str]] = None,
-                 n_threads: int = -1):
+                 n_threads: int = -1,
+                 prior: Union[float, int, np.ndarray] = 1):
         """Initialize CVMetrics.
 
         Args:
@@ -66,13 +67,15 @@ class CVMetrics:
             metrics: Metrics to calculate (required for large n_samples).
             class_names: List of class names (optional).
             n_threads: Number of threads for sampling (default: auto).
+            prior: Prior distribution (scalar or array, default: 1).
 
         Example:
             >>> cv_model = CVMetrics(
             ...     estimator=RandomForestClassifier(),
             ...     cv=StratifiedKFold(n_splits=10),
             ...     n_samples=50_000,
-            ...     metrics=['sensitivity', 'specificity', 'ppv']
+            ...     metrics=['sensitivity', 'specificity', 'ppv'],
+            ...     prior=1  # Uniform prior
             ... )
         """
         self.estimator = estimator
@@ -80,6 +83,7 @@ class CVMetrics:
         self.n_samples = n_samples
         self.n_threads = n_threads
         self.class_names = class_names
+        self.prior = prior
 
         # Convert metrics to list
         if metrics is None:
@@ -139,7 +143,8 @@ class CVMetrics:
                 model_name=f"fold_{fold_idx}",
                 y_true=y_test,
                 y_pred=y_pred,
-                class_names=self.class_names
+                class_names=self.class_names,
+                prior=self.prior
             )
 
             # Generate samples and calculate metrics
