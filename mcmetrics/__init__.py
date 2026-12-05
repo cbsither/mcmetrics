@@ -22,6 +22,16 @@ from .core import MCMetrics, mc, mcmetrics
 from .cv import CVMetrics
 from .metrics import MetricResults, MetricsCalculator
 
+# Plotting
+from .plotting import (
+    plot_ci_width,
+    plot_cv_folds,
+    plot_metric_comparison,
+    plot_posterior,
+    plot_roc_curve,
+    plot_screening_curve,
+)
+
 # Component classes (for advanced users)
 from .sampler import Sampler
 from .storage import InMemoryStorage, SampleStorage, StorageFactory, StreamingStorage
@@ -63,6 +73,13 @@ __all__ = [
     "InMemoryStorage",
     "StreamingStorage",
     "StorageFactory",
+    # Plotting
+    "plot_screening_curve",
+    "plot_posterior",
+    "plot_metric_comparison",
+    "plot_cv_folds",
+    "plot_roc_curve",
+    "plot_ci_width",
     # Configuration
     "constants",
     # Version
