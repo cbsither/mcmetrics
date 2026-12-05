@@ -12,25 +12,33 @@ Example:
     >>> results = model.get_results('sensitivity')
 """
 
-from importlib.metadata import version, PackageNotFoundError
-
-# Core classes
-from .core import MCMetrics, mcmetrics, mc
-from .cv import CVMetrics
-
-# Component classes (for advanced users)
-from .sampler import Sampler
-from .metrics import MetricsCalculator
-from .storage import (
-    SampleStorage,
-    InMemoryStorage,
-    HDF5Storage,
-    StreamingStorage,
-    StorageFactory
-)
+from importlib.metadata import PackageNotFoundError, version
 
 # Configuration
 from . import constants
+
+# Core classes
+from .core import MCMetrics, mc, mcmetrics
+from .cv import CVMetrics
+from .metrics import MetricResults, MetricsCalculator
+
+# Component classes (for advanced users)
+from .sampler import Sampler
+from .storage import InMemoryStorage, SampleStorage, StorageFactory, StreamingStorage
+
+
+def list_metrics() -> list:
+    """Return a sorted list of all available metric names.
+
+    Returns:
+        Sorted list of metric name strings (includes aliases).
+
+    Example:
+        >>> from mcmetrics import list_metrics
+        >>> print(list_metrics())
+    """
+    return MetricsCalculator.available_metrics()
+
 
 # Version string
 try:
@@ -46,12 +54,13 @@ __all__ = [
     # Convenience functions
     "mcmetrics",
     "mc",
+    "list_metrics",
     # Component classes
     "Sampler",
     "MetricsCalculator",
+    "MetricResults",
     "SampleStorage",
     "InMemoryStorage",
-    "HDF5Storage",
     "StreamingStorage",
     "StorageFactory",
     # Configuration

@@ -4,16 +4,27 @@ This module provides the main user-facing MCMetrics class that orchestrates
 sampling, storage, and metric calculation.
 """
 
-from typing import Optional, Union, List, Dict, Any
+import copy
+import os
 import pickle
+import warnings
+from collections.abc import Sequence
+from typing import Any
+
 import numpy as np
 from sklearn.metrics import confusion_matrix as sklearn_cm
+from sklearn.utils.multiclass import unique_labels
 
-from mcmetrics import constants
-from mcmetrics import utils
-from mcmetrics.storage import StorageFactory, SampleStorage
-from mcmetrics.sampler import Sampler
-from mcmetrics.metrics import MetricsCalculator
+from mcmetrics import constants, utils
+from mcmetrics.metrics import MetricResults, MetricsCalculator
+from mcmetrics.sampler import Sampler, SeedLike
+from mcmetrics.storage import SampleStorage, StorageFactory
+
+__all__ = ['MCMetrics', 'mcmetrics', 'mc']
+
+def _format_bytes(n_bytes: float) -> str:
+    """Format a byte count as MB or GB."""
+    return f"{n_bytes / 1e9:.1f} GB" if n_bytes >= 1e9 else f"{n_bytes / 1e6:.0f} MB"
 
 
 class MCMetrics:
@@ -23,14 +34,18 @@ class MCMetrics:
     Bayesian inference with a Dirichlet prior, then calculates performance
     metrics with credible intervals.
 
-    The class automatically handles different sample sizes:
-    - Small samples (≤10M): Stored in memory, full flexibility
-    - Large samples (>10M): Streaming mode, metrics specified a priori
+    All samples live in RAM. The class handles different sample sizes:
+    - Up to ``constants.SAMPLE_THRESHOLD`` (10M) samples: every sample is
+      kept, so any metric can be calculated afterwards. A warning is issued
+      when this could use a lot of memory.
+    - Larger runs: streaming mode keeps only summaries of metrics chosen
+      before sampling, so memory use does not grow with the number of samples.
 
     Attributes:
         model_name: Name identifier for the model.
         confusion_matrix: Observed confusion matrix.
         prior: Prior distribution parameters.
+        labels: Class labels, in confusion matrix order.
         class_names: List of class names.
         storage: Storage backend for samples.
         sampler: Sampler for generating posterior samples.
@@ -38,7 +53,7 @@ class MCMetrics:
 
     Example:
         >>> # Simple usage
-        >>> model = MCMetrics(cm=confusion_matrix, model_name="my_model")
+        >>> model = MCMetrics(cm=confusion_matrix, model_name="my_model", seed=0)
         >>> model.sample(n=100_000)
         >>> model.calculate_metric('sensitivity')
         >>> results = model.get_results('sensitivity')
@@ -46,16 +61,19 @@ class MCMetrics:
         >>> # Large sample with pre-specified metrics
         >>> model = MCMetrics(cm=confusion_matrix)
         >>> model.sample(n=50_000_000, metrics=['sensitivity', 'specificity'])
+        >>> model.calculate_metric(['sensitivity', 'specificity'])
         >>> results = model.get_results()
     """
 
     def __init__(self,
                  model_name: str = "model",
-                 cm: Optional[np.ndarray] = None,
-                 y_true: Optional[np.ndarray] = None,
-                 y_pred: Optional[np.ndarray] = None,
-                 prior: Union[float, int, np.ndarray] = 1,
-                 class_names: Optional[List[str]] = None):
+                 cm: Any = None,
+                 y_true: Any = None,
+                 y_pred: Any = None,
+                 prior: float | int | np.ndarray = 1,
+                 class_names: list[str] | None = None,
+                 labels: Sequence | np.ndarray | None = None,
+                 seed: SeedLike = None):
         """Initialize MCMetrics.
 
         Args:
@@ -63,58 +81,118 @@ class MCMetrics:
             cm: Confusion matrix array (rows=actual, cols=predicted).
             y_true: True labels (alternative to cm).
             y_pred: Predicted labels (alternative to cm).
-            prior: Prior distribution (scalar or array, default: 1).
-            class_names: List of class names (optional).
+            prior: Dirichlet prior added to every cell (scalar or array,
+                default: 1, a flat prior over the confusion matrix cells).
+            class_names: List of class names (optional). Must have one name
+                per class.
+            labels: Every class label, in the order wanted for the matrix
+                (optional). With y_true/y_pred, every value they contain must
+                be listed; listed classes that do not occur get zero rows and
+                columns. Without it, the classes are the values that occur.
+                With cm, gives one label per row.
+            seed: Seed for reproducible sampling (int, SeedSequence or
+                Generator; default None = different samples each run).
 
         Raises:
-            ValueError: If neither cm nor (y_true, y_pred) provided.
+            ValueError: If neither cm nor (y_true, y_pred) provided, or the
+                inputs are inconsistent.
         """
-        # Get confusion matrix
+        from_predictions = cm is None
         if cm is not None:
-            self.confusion_matrix = np.array(cm).astype('float64')
+            if y_true is not None or y_pred is not None:
+                raise ValueError("Pass either cm or y_true and y_pred, not both.")
+            confusion = np.asarray(cm, dtype=float)
+            utils.validate_confusion_matrix(confusion)
+            if labels is not None:
+                labels = utils.validate_labels(labels)
+                if len(labels) != confusion.shape[0]:
+                    raise ValueError(
+                        f"labels has {len(labels)} entries but the confusion matrix has "
+                        f"{confusion.shape[0]} classes; give one label per row."
+                    )
         elif y_true is not None and y_pred is not None:
-            self.confusion_matrix = sklearn_cm(y_true, y_pred).astype('float64')
+            confusion, labels = self._matrix_from_predictions(y_true, y_pred, labels)
         else:
             raise ValueError(
                 "Either confusion matrix (cm) or true and predicted labels "
                 "(y_true, y_pred) must be provided."
             )
 
-        # Validate confusion matrix
-        utils.validate_confusion_matrix(self.confusion_matrix)
-
-        # Store model name
+        self.confusion_matrix = confusion
         self.model_name = model_name
-
-        # Validate and store prior
-        self.prior = utils.validate_prior(prior, self.confusion_matrix.shape)
+        self.prior = utils.validate_prior(prior, confusion.shape)
 
         # Matrix dimensions
-        self.matrix_size = self.confusion_matrix.shape[0]
-        self.matrix_shape = self.confusion_matrix.shape
+        self.matrix_size = int(confusion.shape[0])
+        self.matrix_shape = confusion.shape
+        self.labels: list = list(labels) if labels is not None else list(range(self.matrix_size))
 
         # Validate and store class names
         if class_names is None:
-            self.class_names = [f"Class {i}" for i in range(self.matrix_size)]
+            self.class_names = utils.default_class_names(self.labels)
         else:
-            utils.validate_class_names(class_names, self.matrix_size)
-            self.class_names = class_names
+            try:
+                utils.validate_class_names(class_names, self.matrix_size)
+            except ValueError as exc:
+                if from_predictions and isinstance(class_names, list) \
+                        and len(class_names) != self.matrix_size:
+                    raise ValueError(
+                        f"{exc}. The classes found in y_true and y_pred are "
+                        f"{self.labels}; if some classes do not occur in this data, "
+                        "pass labels=[...] listing all of them."
+                    ) from None
+                raise
+            self.class_names = list(class_names)
+
+        # The sampler (created by the first sample() call) owns the random
+        # stream; later calls continue it.
+        self.seed = seed
 
         # Components (initialized during sampling)
-        self.storage: Optional[SampleStorage] = None
-        self.sampler: Optional[Sampler] = None
-        self.calculator: Optional[MetricsCalculator] = None
+        self.storage: SampleStorage | None = None
+        self.sampler: Sampler | None = None
+        self.calculator: MetricsCalculator | None = None
 
         # Tracking
         self._sample_count = 0
         self._is_streaming = False
-        self._streaming_metrics = None
+        self._streaming_metrics: list[str] | None = None
+
+    @staticmethod
+    def _matrix_from_predictions(y_true: Any,
+                                 y_pred: Any,
+                                 labels: Any) -> tuple[np.ndarray, list]:
+        """Build the confusion matrix and the label list from predictions."""
+        y_true = np.asarray(y_true)
+        y_pred = np.asarray(y_pred)
+        if y_true.size == 0 or y_pred.size == 0:
+            raise ValueError("y_true and y_pred must not be empty.")
+        present = unique_labels(y_true, y_pred).tolist()
+        if labels is None:
+            labels = present
+        else:
+            labels = utils.validate_labels(labels)
+            listed = set(labels)
+            missing = [label for label in present if label not in listed]
+            if missing:
+                raise ValueError(
+                    "labels must list every class. These values occur in y_true "
+                    f"or y_pred but are not in labels: {missing}"
+                )
+        if len(labels) < 2:
+            raise ValueError(
+                f"y_true and y_pred contain only one class ({labels[0]!r}). "
+                "Pass labels=[...] listing every class (at least 2)."
+            )
+        confusion = sklearn_cm(y_true, y_pred, labels=labels).astype(float)
+        utils.validate_confusion_matrix(confusion)
+        return confusion, labels
 
     def sample(self,
                n: int,
-               metrics: Optional[Union[str, List[str]]] = None,
+               metrics: str | list[str] | None = None,
                storage_mode: str = 'auto',
-               n_threads: int = -1,
+               n_threads: int | None = None,
                resample: bool = False) -> 'MCMetrics':
         """Generate posterior confusion matrix samples.
 
@@ -124,128 +202,207 @@ class MCMetrics:
         For n > SAMPLE_THRESHOLD: Streaming mode is used, requiring metrics
         to be specified a priori. Summary statistics are computed on-the-fly.
 
+        Calling ``sample()`` again adds n more samples to the existing ones
+        (in the same storage mode) and recalculates the metrics already
+        calculated. Pass ``resample=True`` to discard everything and start
+        over, for example to change the storage mode or streamed metrics.
+
         Args:
-            n: Number of samples to generate.
-            metrics: Metrics to calculate (required for large n).
-            storage_mode: Storage mode ('auto', 'memory', 'disk', 'streaming').
-            n_threads: Number of threads (-1 for auto-detect).
-            resample: If True, regenerate samples (discards existing).
+            n: Number of samples to generate (whole floats like 1e6 accepted).
+            metrics: Metrics to track. Required for streaming mode; with
+                in-memory storage any metric can be calculated later, and
+                this only checks the names and sizes the memory warning.
+            storage_mode: 'auto', 'memory' or 'streaming'.
+            n_threads: Threads for this call (-1 = CPU count - 1,
+                0 = all CPUs; default ``constants.DEFAULT_THREADS``).
+                Results do not depend on the thread count.
+            resample: If True, discard existing samples and results first.
 
         Returns:
             Self for method chaining.
 
         Raises:
-            ValueError: If metrics not specified for large sample sizes.
+            ValueError: If metrics are missing for streaming mode, or the
+                arguments conflict with the samples being added to.
 
         Example:
             >>> model.sample(n=100_000)  # Small, exploratory
             >>> model.sample(n=50_000_000, metrics=['sensitivity', 'specificity'])
         """
-        utils.validate_sample_size(n)
+        n = utils.validate_sample_size(n)
+        canonical = MetricsCalculator.resolve_metrics(metrics) if metrics is not None else None
+        n_threads = constants.DEFAULT_THREADS if n_threads is None else n_threads
+        utils.get_optimal_thread_count(1, n_threads)  # validates n_threads
 
-        # Check if streaming mode required
-        if storage_mode == 'auto' and n > constants.SAMPLE_THRESHOLD:
-            storage_mode = 'streaming'
+        appending = self.storage is not None and not resample
+        if appending:
+            mode = self._check_append_arguments(storage_mode, canonical)
+        else:
+            mode = StorageFactory.resolve_mode(n, storage_mode)
+            if mode == 'streaming' and canonical is None:
+                reason = (f"For sample sizes > {constants.SAMPLE_THRESHOLD:,}, auto mode "
+                          "streams, and in streaming mode ")
+                raise ValueError(
+                    (reason if storage_mode == 'auto' else "In streaming mode ")
+                    + "metrics must be specified a priori, because only their summaries "
+                    f"are kept. Example: model.sample(n={n}, "
+                    "metrics=['sensitivity', 'specificity'])"
+                )
 
-        if storage_mode == 'streaming' and metrics is None:
-            raise ValueError(
-                f"For sample sizes > {constants.SAMPLE_THRESHOLD:,}, "
-                f"metrics must be specified a priori. "
-                f"Example: model.sample(n={n}, metrics=['sensitivity', 'specificity'])"
-            )
+        if mode == 'memory':
+            total = n + (self._sample_count if appending else 0)
+            self._warn_if_memory_heavy(total, canonical)
 
-        # Convert metrics to list
-        if metrics is not None:
-            metrics = utils.validate_metrics_list(metrics)
+        if not appending and self.storage is not None:
+            self.close()  # resample: release the old samples before drawing new ones
 
-        # Initialize or reset storage
-        if self.storage is None or resample:
+        # If sampling fails or is interrupted, the model is left as it was
+        # before this call. Streaming storage is updated chunk by chunk, so a
+        # copy of its (small) summaries is kept; in-memory storage receives
+        # the new samples in one step at the end.
+        saved = dict(self.__dict__)
+        if appending and self._is_streaming:
+            saved.update(copy.deepcopy({'storage': self.storage, 'calculator': self.calculator}))
+        try:
+            self._generate(n, mode, canonical, n_threads, appending)
+        except BaseException:
+            self.__dict__.update(saved)
+            raise
+        return self  # Allow method chaining
+
+    def _generate(self, n: int, mode: str, canonical: list[str] | None,
+                  n_threads: int, appending: bool) -> None:
+        """Create the storage if needed, then draw n samples into it."""
+        if not appending:
             self.storage = StorageFactory.create(
                 n_samples=n,
                 matrix_shape=self.matrix_shape,
-                mode=storage_mode,
-                metrics=metrics
+                mode=mode,
+                metrics=canonical,
+            )
+            if self.sampler is None:
+                self.sampler = Sampler(
+                    confusion_matrix=self.confusion_matrix,
+                    prior=self.prior,
+                    n_threads=n_threads,
+                    seed=self.seed,
+                )
+            self.calculator = MetricsCalculator(
+                storage=self.storage,
+                class_names=self.class_names,
             )
             self._sample_count = 0
-            self._is_streaming = (storage_mode == 'streaming')
-            self._streaming_metrics = metrics
+            self._is_streaming = mode == 'streaming'
+            self._streaming_metrics = canonical if self._is_streaming else None
 
-        # Initialize sampler
-        if self.sampler is None or resample:
-            self.sampler = Sampler(
-                confusion_matrix=self.confusion_matrix,
-                prior=self.prior,
-                n_threads=n_threads
-            )
-
-        # Generate samples
-        self.sampler.generate(n, self.storage)
+        assert self.sampler is not None and self.storage is not None
+        assert self.calculator is not None
+        self.sampler.generate(n, self.storage, n_threads=n_threads)
         self._sample_count = self.storage.get_sample_count()
 
-        # Initialize calculator
-        self.calculator = MetricsCalculator(
-            storage=self.storage,
-            class_names=self.class_names
+        if appending:
+            self.calculator.recalculate()
+
+    def _check_append_arguments(self, storage_mode: str, canonical: list[str] | None) -> str:
+        """Check that arguments fit the samples being added to; return the mode."""
+        current = 'streaming' if self._is_streaming else 'memory'
+        StorageFactory.resolve_mode(1, storage_mode)  # rejects invalid modes
+        if storage_mode not in ('auto', current):
+            raise ValueError(
+                f"The existing {self._sample_count:,} samples use {current} storage, so "
+                f"more samples cannot be added with storage_mode='{storage_mode}'. "
+                "Pass resample=True to discard them and start over."
+            )
+        if self._is_streaming and canonical is not None:
+            untracked = [m for m in canonical if m not in (self._streaming_metrics or [])]
+            if untracked:
+                raise ValueError(
+                    f"This streaming run tracks {self._streaming_metrics}, so samples for "
+                    f"{untracked} cannot be added. Pass resample=True to start a new run "
+                    "that tracks them."
+                )
+        return current
+
+    def _warn_if_memory_heavy(self, n_total: int, metrics: list[str] | None) -> None:
+        """Warn when keeping n_total samples (and their metrics) needs a lot of RAM."""
+        k = self.matrix_size
+        matrix_bytes = n_total * k * k * 8
+        metric_bytes = n_total * k * 8
+        n_all = len(MetricsCalculator.CANONICAL_METRICS)
+        if n_total <= constants.SAMPLE_THRESHOLD:
+            expected = matrix_bytes + metric_bytes * (len(metrics) if metrics else n_all)
+        else:  # metric samples are not kept; one metric is computed at a time
+            expected = matrix_bytes + metric_bytes
+        if expected <= constants.MEMORY_WARNING_BYTES:
+            return
+        warnings.warn(
+            f"Keeping {n_total:,} posterior samples of a {k}x{k} confusion matrix in "
+            f"RAM needs about {_format_bytes(matrix_bytes)}, plus about "
+            f"{_format_bytes(metric_bytes)} for each metric calculated "
+            f"({_format_bytes(matrix_bytes + metric_bytes * n_all)} with all {n_all}). "
+            "If memory runs short, use storage_mode='streaming' with metrics=[...]; "
+            "it keeps only summaries, so its memory use does not grow with n.",
+            UserWarning,
+            stacklevel=3,
         )
 
-        return self  # Allow method chaining
-
     def calculate_metric(self,
-                        metric: Union[str, List[str]],
-                        ci: float = constants.DEFAULT_CI,
-                        cil: Optional[float] = None,
-                        ciu: Optional[float] = None) -> 'MCMetrics':
+                         metric: str | list[str],
+                         ci: float | None = None,
+                         cil: float | None = None,
+                         ciu: float | None = None) -> 'MCMetrics':
         """Calculate metrics from posterior samples.
 
         Args:
-            metric: Metric name(s) to calculate.
-            ci: Credible interval level (default: 0.95).
-            cil: Lower CI bound (optional).
-            ciu: Upper CI bound (optional).
+            metric: Metric name(s) to calculate (aliases such as 'recall'
+                and 'sensitivity' are interchangeable).
+            ci: Credible interval level (default: ``constants.DEFAULT_CI``).
+            cil: Lower CI quantile (optional; 0 allowed).
+            ciu: Upper CI quantile (optional; 1 allowed).
 
         Returns:
             Self for method chaining.
 
         Raises:
             RuntimeError: If samples haven't been generated yet.
-            ValueError: If metric unavailable in streaming mode.
+            ValueError: If metric unknown or unavailable in streaming mode,
+                or the CI parameters are invalid.
 
         Example:
             >>> model.calculate_metric('sensitivity')
             >>> model.calculate_metric(['sensitivity', 'specificity'], ci=0.90)
         """
-        if self.calculator is None:
+        if self.storage is None or self.calculator is None:
             raise RuntimeError(
                 "Samples must be generated first. Call model.sample(n) first."
             )
 
-        # Convert to list
-        metrics = utils.validate_metrics_list(metric)
+        canonical = MetricsCalculator.resolve_metrics(metric)
 
-        # Check streaming mode restrictions
         if self._is_streaming:
-            unavailable = set(metrics) - set(self._streaming_metrics or [])
+            unavailable = [m for m in canonical if m not in (self._streaming_metrics or [])]
             if unavailable:
                 raise ValueError(
                     f"Metrics {unavailable} not available in streaming mode. "
-                    f"Available metrics: {self._streaming_metrics}"
+                    f"Available metrics: {self._streaming_metrics} (or their aliases). "
+                    "Streaming mode only tracks the metrics given to sample()."
                 )
 
-        # Calculate metrics
-        self.calculator.calculate(metrics, ci, cil, ciu)
-
+        self.calculator.calculate(canonical, ci, cil, ciu)
         return self  # Allow method chaining
 
     def get_results(self,
-                   metric: Optional[Union[str, List[str]]] = None) -> Dict[str, Dict[str, Dict[str, Any]]]:
+                    metric: str | list[str] | None = None) -> MetricResults:
         """Get calculated metric results.
 
         Args:
             metric: Specific metric(s) to retrieve (None = all calculated).
 
         Returns:
-            Dictionary mapping metric → class → statistics.
-            Statistics include: mean, std, ci_lower, ci_upper.
+            Dictionary mapping metric → class → statistics. Statistics
+            include: mean, std, mode, ci_lower, ci_upper (and the metric's
+            posterior samples in memory mode). Any alias of a metric works
+            as a key, e.g. ``results['recall']`` and ``results['sensitivity']``.
 
         Raises:
             RuntimeError: If calculator not initialized.
@@ -262,26 +419,23 @@ class MCMetrics:
             )
 
         if metric is None:
-            # Return all calculated metrics
             return self.calculator.results
 
-        # Get specific metrics
-        metrics = utils.validate_metrics_list(metric)
-        results = {}
-
-        for m in metrics:
-            if m not in self.calculator.results:
+        results = MetricResults()
+        for name in utils.validate_metrics_list(metric):
+            canonical = MetricsCalculator.resolve_metrics(name)[0]
+            if canonical not in self.calculator.results:
                 raise ValueError(
-                    f"Metric '{m}' has not been calculated. "
-                    f"Call model.calculate_metric('{m}') first."
+                    f"Metric '{name}' has not been calculated. "
+                    f"Call model.calculate_metric('{name}') first."
                 )
-            results[m] = self.calculator.results[m]
+            results[name] = self.calculator.results[canonical]
 
         return results
 
     def get_summary(self,
-                   metric: str,
-                   class_name: Optional[str] = None) -> Dict[str, Any]:
+                    metric: str,
+                    class_name: str | None = None) -> dict[str, Any]:
         """Get summary statistics for a metric and class.
 
         Args:
@@ -295,34 +449,41 @@ class MCMetrics:
             >>> summary = model.get_summary('sensitivity', 'Class 0')
             >>> print(f"Mean: {summary['mean']:.3f} ± {summary['std']:.3f}")
         """
-        results = self.get_results(metric)
+        metric_data: dict[str, Any] = self.get_results(metric)[metric]
 
         if class_name is not None:
-            if class_name not in results[metric]:
-                raise ValueError(f"Class '{class_name}' not found")
-            return results[metric][class_name]
+            if class_name not in metric_data:
+                raise ValueError(
+                    f"Class '{class_name}' not found. Classes: {list(metric_data)}"
+                )
+            class_data: dict[str, Any] = metric_data[class_name]
+            return class_data
 
-        return results[metric]
+        return metric_data
 
-    def save(self, filepath: str) -> None:
-        """Save MCMetrics object to file using pickle.
+    def save(self, filepath: str | os.PathLike) -> None:
+        """Save the model to a file with pickle.
+
+        Everything is saved: the confusion matrix, prior and settings, the
+        posterior samples (or streaming summaries), the random number
+        generator state and the calculated results. A loaded model can
+        calculate more metrics or add more samples.
 
         Args:
             filepath: Path to save file.
-
-        Note:
-            Large HDF5 storage backends are NOT saved by pickle.
-            For large datasets, save results separately.
 
         Example:
             >>> model.save('my_model.pkl')
         """
         with open(filepath, 'wb') as f:
-            pickle.dump(self, f)
+            pickle.dump(self, f, protocol=pickle.HIGHEST_PROTOCOL)
 
     @staticmethod
-    def load(filepath: str) -> 'MCMetrics':
+    def load(filepath: str | os.PathLike) -> 'MCMetrics':
         """Load MCMetrics object from file.
+
+        Warning:
+            Pickle can execute arbitrary code. Only load files you trust.
 
         Args:
             filepath: Path to saved file.
@@ -330,23 +491,36 @@ class MCMetrics:
         Returns:
             Loaded MCMetrics instance.
 
+        Raises:
+            TypeError: If the file does not contain an MCMetrics object.
+
         Example:
             >>> model = MCMetrics.load('my_model.pkl')
         """
         with open(filepath, 'rb') as f:
-            return pickle.load(f)
+            obj = pickle.load(f)  # noqa: S301
+        if not isinstance(obj, MCMetrics):
+            raise TypeError(
+                f"{os.fspath(filepath)!r} does not contain an MCMetrics object "
+                f"(found {type(obj).__name__})"
+            )
+        return obj
 
     def close(self) -> None:
-        """Clean up resources (close storage, delete temp files)."""
+        """Release the posterior samples. Calculated results stay available."""
         if self.storage is not None:
             self.storage.close()
+        self.storage = None
+        self._sample_count = 0
+        self._is_streaming = False
+        self._streaming_metrics = None
 
     def __enter__(self) -> 'MCMetrics':
         """Context manager entry."""
         return self
 
-    def __exit__(self, exc_type, exc_val, exc_tb) -> None:
-        """Context manager exit - clean up resources."""
+    def __exit__(self, exc_type: Any, exc_val: Any, exc_tb: Any) -> None:
+        """Context manager exit - release the samples."""
         self.close()
 
     def __repr__(self) -> str:
@@ -378,7 +552,7 @@ class MCMetrics:
 
 
 # Convenience factory functions (for backward compatibility / ease of use)
-def mcmetrics(*args, **kwargs) -> MCMetrics:
+def mcmetrics(*args: Any, **kwargs: Any) -> MCMetrics:
     """Factory function to create MCMetrics instance.
 
     Alias for MCMetrics() constructor.
@@ -392,7 +566,7 @@ def mcmetrics(*args, **kwargs) -> MCMetrics:
     return MCMetrics(*args, **kwargs)
 
 
-def mc(*args, **kwargs) -> MCMetrics:
+def mc(*args: Any, **kwargs: Any) -> MCMetrics:
     """Short alias for creating MCMetrics instance.
 
     Returns:
