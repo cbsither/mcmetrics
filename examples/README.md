@@ -8,7 +8,7 @@ The notebooks are organized in a logical progression from basic to advanced:
 
 ### Foundational (Start Here)
 
-1. **[01_basic_confusion_matrix.ipynb](01_basic_confusion_matrix.ipynb)** ⭐
+1. **[01_basic_confusion_matrix.ipynb](01_basic_confusion_matrix.ipynb)**
    - **Duration**: 5-10 minutes
    - **Topics**:
      - Working directly with confusion matrices
@@ -16,7 +16,7 @@ The notebooks are organized in a logical progression from basic to advanced:
      - Visualizing uncertainty distributions
    - **Best for**: Understanding the core concept of Bayesian metric uncertainty
 
-2. **[02_from_predictions.ipynb](02_from_predictions.ipynb)** ⭐
+2. **[02_from_predictions.ipynb](02_from_predictions.ipynb)**
    - **Duration**: 10-15 minutes
    - **Topics**:
      - Creating confusion matrices from predictions
@@ -223,12 +223,12 @@ Then open any notebook and run cells sequentially.
 ## Notebook Features
 
 All notebooks include:
-- ✅ Clear explanations and comments
-- ✅ Executable code examples
-- ✅ Visualizations (plots, tables)
-- ✅ Key takeaways and summary
-- ✅ Links to related notebooks
-- ✅ Best practices and recommendations
+- Clear explanations and comments
+- Executable code examples
+- Visualizations (plots, tables)
+- Key takeaways and summary
+- Links to related notebooks
+- Best practices and recommendations
 
 ## Contributing
 
