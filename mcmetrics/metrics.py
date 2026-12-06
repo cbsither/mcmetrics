@@ -18,7 +18,7 @@ from mcmetrics import constants, utils
 if TYPE_CHECKING:
     from mcmetrics.storage import SampleStorage
 
-__all__ = ['MetricsCalculator', 'MetricResults']
+__all__ = ["MetricsCalculator", "MetricResults"]
 
 
 class MetricResults(dict):
@@ -51,29 +51,29 @@ class MetricResults(dict):
 
 # Canonical metric names, each with its aliases.
 _METRIC_NAMES: dict[str, tuple[str, ...]] = {
-    'prevalence': (),
-    'accuracy': (),
-    'balanced_accuracy': (),
-    'sensitivity': ('recall', 'true_positive_rate', 'tpr'),
-    'specificity': ('true_negative_rate', 'tnr'),
-    'precision': ('positive_predictive_value', 'ppv'),
-    'negative_predictive_value': ('npv',),
-    'false_positive_rate': ('fpr',),
-    'false_negative_rate': ('fnr',),
-    'false_discovery_rate': ('fdr',),
-    'false_omission_rate': ('for',),
-    'f1_score': ('f1',),
-    'fowlkes_mallows_index': ('fm',),
-    'informedness': (),
-    'markedness': (),
-    'matthews_correlation_coefficient': ('mcc',),
-    'positive_likelihood_ratio': ('plr',),
-    'negative_likelihood_ratio': ('nlr',),
-    'diagnostic_odds_ratio': ('dor',),
-    'prevalence_threshold': ('pt',),
-    'screening_coefficient': (),
-    'threat_score': ('ts', 'jaccard_index', 'csi'),
-    'cohens_kappa': ('kappa',),
+    "prevalence": (),
+    "accuracy": (),
+    "balanced_accuracy": (),
+    "sensitivity": ("recall", "true_positive_rate", "tpr"),
+    "specificity": ("true_negative_rate", "tnr"),
+    "precision": ("positive_predictive_value", "ppv"),
+    "negative_predictive_value": ("npv",),
+    "false_positive_rate": ("fpr",),
+    "false_negative_rate": ("fnr",),
+    "false_discovery_rate": ("fdr",),
+    "false_omission_rate": ("for",),
+    "f1_score": ("f1",),
+    "fowlkes_mallows_index": ("fm",),
+    "informedness": (),
+    "markedness": (),
+    "matthews_correlation_coefficient": ("mcc",),
+    "positive_likelihood_ratio": ("plr",),
+    "negative_likelihood_ratio": ("nlr",),
+    "diagnostic_odds_ratio": ("dor",),
+    "prevalence_threshold": ("pt",),
+    "screening_coefficient": (),
+    "threat_score": ("ts", "jaccard_index", "csi"),
+    "cohens_kappa": ("kappa",),
 }
 
 
@@ -106,23 +106,25 @@ class MetricsCalculator:
     }
 
     # Unbounded positive ratios; their mode is estimated on a log scale.
-    LOG_SCALE_METRICS = frozenset({
-        'positive_likelihood_ratio',
-        'negative_likelihood_ratio',
-        'diagnostic_odds_ratio',
-    })
+    LOG_SCALE_METRICS = frozenset(
+        {
+            "positive_likelihood_ratio",
+            "negative_likelihood_ratio",
+            "diagnostic_odds_ratio",
+        }
+    )
 
     # Range of each metric (default [0, 1]); streaming mode bins values on
     # a logit scale within these bounds (log scale for unbounded ratios).
     METRIC_BOUNDS: dict[str, tuple[float, float]] = {
-        'informedness': (-1.0, 1.0),
-        'markedness': (-1.0, 1.0),
-        'matthews_correlation_coefficient': (-1.0, 1.0),
-        'cohens_kappa': (-1.0, 1.0),
-        'screening_coefficient': (0.0, 2.0),
-        'positive_likelihood_ratio': (0.0, float('inf')),
-        'negative_likelihood_ratio': (0.0, float('inf')),
-        'diagnostic_odds_ratio': (0.0, float('inf')),
+        "informedness": (-1.0, 1.0),
+        "markedness": (-1.0, 1.0),
+        "matthews_correlation_coefficient": (-1.0, 1.0),
+        "cohens_kappa": (-1.0, 1.0),
+        "screening_coefficient": (0.0, 2.0),
+        "positive_likelihood_ratio": (0.0, float("inf")),
+        "negative_likelihood_ratio": (0.0, float("inf")),
+        "diagnostic_odds_ratio": (0.0, float("inf")),
     }
 
     @classmethod
@@ -172,8 +174,7 @@ class MetricsCalculator:
         unknown = [m for m in names if m not in cls.METRIC_ALIASES]
         if unknown:
             raise ValueError(
-                f"Unknown metric(s): {unknown}. "
-                f"Available metrics: {cls.available_metrics()}"
+                f"Unknown metric(s): {unknown}. Available metrics: {cls.available_metrics()}"
             )
         canonical: list[str] = []
         for name in names:
@@ -182,9 +183,7 @@ class MetricsCalculator:
                 canonical.append(resolved)
         return canonical
 
-    def __init__(self,
-                 storage: 'SampleStorage',
-                 class_names: list[str] | None = None):
+    def __init__(self, storage: "SampleStorage", class_names: list[str] | None = None):
         """Initialize metrics calculator.
 
         Args:
@@ -205,11 +204,13 @@ class MetricsCalculator:
         # Credible interval quantiles last used for each metric
         self._ci_bounds: dict[str, tuple[float, float]] = {}
 
-    def calculate(self,
-                  metrics: str | Sequence[str],
-                  ci: float | None = None,
-                  cil: float | None = None,
-                  ciu: float | None = None) -> MetricResults:
+    def calculate(
+        self,
+        metrics: str | Sequence[str],
+        ci: float | None = None,
+        cil: float | None = None,
+        ciu: float | None = None,
+    ) -> MetricResults:
         """Calculate metrics with summary statistics.
 
         Args:
@@ -249,12 +250,14 @@ class MetricsCalculator:
             self.calculate(metrics, cil=cil, ciu=ciu)
 
     @staticmethod
-    def _vectorized_metric(metric_name: str,
-                           tp: np.ndarray,
-                           fp: np.ndarray,
-                           fn: np.ndarray,
-                           tn: np.ndarray,
-                           total: np.ndarray) -> np.ndarray:
+    def _vectorized_metric(
+        metric_name: str,
+        tp: np.ndarray,
+        fp: np.ndarray,
+        fn: np.ndarray,
+        tn: np.ndarray,
+        total: np.ndarray,
+    ) -> np.ndarray:
         """Compute a metric vectorized from pre-extracted TP/FP/FN/TN arrays.
 
         This is the only implementation of each metric formula.
@@ -272,100 +275,73 @@ class MetricsCalculator:
         """
         p = tp + fn
         n = fp + tn
-        eps = 1e-300  # Avoid division by zero
+        eps = 1e-300  # total and p + n are positive; eps only guards degenerate input
 
-        if metric_name == 'prevalence':
-            return np.asarray(p / (p + n + eps))
-        elif metric_name == 'accuracy':
-            return np.asarray((tp + tn) / (total + eps))
-        elif metric_name == 'sensitivity':
-            return np.where(p > 0, tp / p, 0.0)
-        elif metric_name == 'specificity':
-            return np.where(n > 0, tn / n, 0.0)
-        elif metric_name == 'precision':
-            denom = tp + fp
-            return np.where(denom > 0, tp / denom, 0.0)
-        elif metric_name == 'negative_predictive_value':
-            denom = tn + fn
-            return np.where(denom > 0, tn / denom, 0.0)
-        elif metric_name == 'false_positive_rate':
-            return np.where(n > 0, fp / n, 0.0)
-        elif metric_name == 'false_negative_rate':
-            return np.where(p > 0, fn / p, 0.0)
-        elif metric_name == 'false_discovery_rate':
-            # FP / (TP + FP) = 1 - precision, computed without cancellation
-            denom = tp + fp
-            return np.where(denom > 0, fp / denom, 1.0)
-        elif metric_name == 'false_omission_rate':
-            # FN / (TN + FN) = 1 - NPV, computed without cancellation
-            denom = tn + fn
-            return np.where(denom > 0, fn / denom, 1.0)
-        elif metric_name == 'f1_score':
-            denom = 2 * tp + fp + fn
-            return np.where(denom > 0, (2 * tp) / denom, 0.0)
-        elif metric_name == 'balanced_accuracy':
-            tpr = np.where(p > 0, tp / p, 0.0)
-            tnr = np.where(n > 0, tn / n, 0.0)
-            return np.asarray((tpr + tnr) / 2.0)
-        elif metric_name == 'fowlkes_mallows_index':
-            ppv = np.where(tp + fp > 0, tp / (tp + fp), 0.0)
-            tpr = np.where(p > 0, tp / p, 0.0)
-            return np.asarray(np.sqrt(ppv * tpr))
-        elif metric_name == 'informedness':
-            tpr = np.where(p > 0, tp / p, 0.0)
-            tnr = np.where(n > 0, tn / n, 0.0)
-            return tpr + tnr - 1.0
-        elif metric_name == 'markedness':
-            ppv = np.where(tp + fp > 0, tp / (tp + fp), 0.0)
-            npv = np.where(tn + fn > 0, tn / (tn + fn), 0.0)
-            return ppv + npv - 1.0
-        elif metric_name == 'matthews_correlation_coefficient':
-            tpr = np.where(p > 0, tp / p, 0.0)
-            tnr = np.where(n > 0, tn / n, 0.0)
-            ppv = np.where(tp + fp > 0, tp / (tp + fp), 0.0)
-            npv = np.where(tn + fn > 0, tn / (tn + fn), 0.0)
-            fnr = np.where(p > 0, fn / p, 0.0)
-            fpr = np.where(n > 0, fp / n, 0.0)
-            for_val = np.where(tn + fn > 0, fn / (tn + fn), 1.0)  # 1 - NPV
-            fdr = np.where(tp + fp > 0, fp / (tp + fp), 1.0)      # 1 - PPV
-            return np.asarray(np.sqrt(tpr * tnr * ppv * npv) - np.sqrt(fnr * fpr * for_val * fdr))
-        elif metric_name == 'positive_likelihood_ratio':
-            tpr = np.where(p > 0, tp / p, 0.0)
-            fpr = np.where(n > 0, fp / n, 0.0)
-            return np.where(fpr > 0, tpr / fpr, np.inf)
-        elif metric_name == 'negative_likelihood_ratio':
-            fnr = np.where(p > 0, fn / p, 0.0)
-            tnr = np.where(n > 0, tn / n, 0.0)
-            return np.where(tnr > 0, fnr / tnr, np.inf)
-        elif metric_name == 'diagnostic_odds_ratio':
-            tpr = np.where(p > 0, tp / p, 0.0)
-            fpr = np.where(n > 0, fp / n, 0.0)
-            fnr = np.where(p > 0, fn / p, 0.0)
-            tnr = np.where(n > 0, tn / n, 0.0)
-            plr = np.where(fpr > 0, tpr / fpr, np.inf)
-            nlr = np.where(tnr > 0, fnr / tnr, np.inf)
-            return np.where((nlr > 0) & ~np.isinf(plr), plr / nlr, np.inf)
-        elif metric_name == 'prevalence_threshold':
-            # (sqrt(sens * (1 - spec)) + spec - 1) / (sens + spec - 1), with
-            # 1 - spec written as FP / N to avoid cancellation
-            sens = np.where(p > 0, tp / p, 0.0)
-            one_minus_spec = np.where(n > 0, fp / n, 1.0)
-            num = np.sqrt(sens * one_minus_spec) - one_minus_spec
-            den = sens - one_minus_spec
-            return np.where(den != 0, num / den, np.nan)
-        elif metric_name == 'screening_coefficient':
-            sens = np.where(p > 0, tp / p, 0.0)
-            spec = np.where(n > 0, tn / n, 0.0)
-            return sens + spec
-        elif metric_name == 'threat_score':
-            denom = tp + fn + fp
-            return np.where(denom > 0, tp / denom, 0.0)
-        elif metric_name == 'cohens_kappa':
-            num = 2.0 * (tp * tn - fn * fp)
-            den = (tp + fp) * (fp + tn) + (tp + fn) * (fn + tn)
-            return np.where(den > 0, num / den, 0.0)
-        else:
-            raise ValueError(f"No vectorized implementation for '{metric_name}'")
+        # Ratios use plain division: a zero denominator with a positive
+        # numerator gives inf (likelihood ratios), and 0/0 gives NaN. With a
+        # prior, 0/0 happens only when tiny cell probabilities underflow to
+        # zero; NaN draws are left out of the summaries, with a warning.
+        with np.errstate(divide="ignore", invalid="ignore", over="ignore"):
+            if metric_name == "prevalence":
+                return np.asarray(p / (p + n + eps))
+            elif metric_name == "accuracy":
+                return np.asarray((tp + tn) / (total + eps))
+            elif metric_name == "sensitivity":
+                return np.asarray(tp / p)
+            elif metric_name == "specificity":
+                return np.asarray(tn / n)
+            elif metric_name == "precision":
+                return np.asarray(tp / (tp + fp))
+            elif metric_name == "negative_predictive_value":
+                return np.asarray(tn / (tn + fn))
+            elif metric_name == "false_positive_rate":
+                return np.asarray(fp / n)
+            elif metric_name == "false_negative_rate":
+                return np.asarray(fn / p)
+            elif metric_name == "false_discovery_rate":
+                return np.asarray(fp / (tp + fp))  # 1 - precision, without cancellation
+            elif metric_name == "false_omission_rate":
+                return np.asarray(fn / (tn + fn))  # 1 - NPV, without cancellation
+            elif metric_name == "f1_score":
+                return np.asarray(2 * tp / (2 * tp + fp + fn))
+            elif metric_name == "balanced_accuracy":
+                return np.asarray((tp / p + tn / n) / 2.0)
+            elif metric_name == "fowlkes_mallows_index":
+                return np.asarray(np.sqrt(tp / (tp + fp) * (tp / p)))
+            elif metric_name == "informedness":
+                return np.asarray(tp / p + tn / n - 1.0)
+            elif metric_name == "markedness":
+                return np.asarray(tp / (tp + fp) + tn / (tn + fn) - 1.0)
+            elif metric_name == "matthews_correlation_coefficient":
+                tpr, tnr, fnr, fpr = tp / p, tn / n, fn / p, fp / n
+                ppv, npv = tp / (tp + fp), tn / (tn + fn)
+                fdr, for_val = fp / (tp + fp), fn / (tn + fn)  # 1 - PPV, 1 - NPV
+                return np.asarray(
+                    np.sqrt(tpr * tnr * ppv * npv) - np.sqrt(fnr * fpr * for_val * fdr)
+                )
+            elif metric_name == "positive_likelihood_ratio":
+                return np.asarray((tp / p) / (fp / n))
+            elif metric_name == "negative_likelihood_ratio":
+                return np.asarray((fn / p) / (tn / n))
+            elif metric_name == "diagnostic_odds_ratio":
+                return np.asarray(((tp / p) / (fp / n)) / ((fn / p) / (tn / n)))
+            elif metric_name == "prevalence_threshold":
+                # (sqrt(sens * (1 - spec)) + spec - 1) / (sens + spec - 1), with
+                # 1 - spec written as FP / N to avoid cancellation
+                sens, fpr = tp / p, fp / n
+                num = np.sqrt(sens * fpr) - fpr
+                den = sens - fpr
+                return np.where(den != 0, num / den, np.nan)
+            elif metric_name == "screening_coefficient":
+                return np.asarray(tp / p + tn / n)
+            elif metric_name == "threat_score":
+                return np.asarray(tp / (tp + fn + fp))
+            elif metric_name == "cohens_kappa":
+                num = 2.0 * (tp * tn - fn * fp)
+                den = (tp + fp) * (fp + tn) + (tp + fn) * (fn + tn)
+                return np.asarray(num / den)
+            else:
+                raise ValueError(f"No vectorized implementation for '{metric_name}'")
 
     @staticmethod
     def _component_weights(k: int) -> np.ndarray:
@@ -375,17 +351,17 @@ class MetricsCalculator:
         is a sum of cells, never a difference, so tiny cells (e.g. with a very
         small prior) are not lost to floating point cancellation.
         """
-        w = np.zeros((k, k, 4 * k + 1))   # (actual, predicted, component)
+        w = np.zeros((k, k, 4 * k + 1))  # (actual, predicted, component)
         for j in range(k):
-            w[j, j, j] = 1.0                       # TP
-            w[:, j, k + j] = 1.0                   # FP: column j ...
-            w[j, j, k + j] = 0.0                   # ... without TP
-            w[j, :, 2 * k + j] = 1.0               # FN: row j ...
-            w[j, j, 2 * k + j] = 0.0               # ... without TP
-            w[:, :, 3 * k + j] = 1.0               # TN: everything ...
-            w[j, :, 3 * k + j] = 0.0               # ... except row j
-            w[:, j, 3 * k + j] = 0.0               # ... and column j
-        w[:, :, 4 * k] = 1.0                       # total
+            w[j, j, j] = 1.0  # TP
+            w[:, j, k + j] = 1.0  # FP: column j ...
+            w[j, j, k + j] = 0.0  # ... without TP
+            w[j, :, 2 * k + j] = 1.0  # FN: row j ...
+            w[j, j, 2 * k + j] = 0.0  # ... without TP
+            w[:, :, 3 * k + j] = 1.0  # TN: everything ...
+            w[j, :, 3 * k + j] = 0.0  # ... except row j
+            w[:, j, 3 * k + j] = 0.0  # ... and column j
+        w[:, :, 4 * k] = 1.0  # total
         return w.reshape(k * k, 4 * k + 1)
 
     # Up to this many classes, one matrix product gives all the counts; the
@@ -398,9 +374,9 @@ class MetricsCalculator:
         k = sub.shape[1]
         tp = np.diagonal(sub, axis1=1, axis2=2).T.copy()
         off_diagonal = sub.copy()
-        np.einsum('nii->ni', off_diagonal)[...] = 0.0
-        fp = off_diagonal.sum(axis=1).T.copy()   # column sums without TP
-        fn = off_diagonal.sum(axis=2).T.copy()   # row sums without TP
+        np.einsum("nii->ni", off_diagonal)[...] = 0.0
+        fp = off_diagonal.sum(axis=1).T.copy()  # column sums without TP
+        fn = off_diagonal.sum(axis=2).T.copy()  # row sums without TP
         total = sub.sum(axis=(1, 2))[np.newaxis, :]
         tn = total - tp - fp - fn
         # Where TN is tiny next to the total, the subtraction loses
@@ -413,34 +389,38 @@ class MetricsCalculator:
         return tp, fp, fn, tn, total
 
     @classmethod
-    def _class_major_values(cls,
-                            cm_samples: np.ndarray,
-                            metrics: Sequence[str]) -> dict[str, np.ndarray]:
+    def _class_major_values(
+        cls, cm_samples: np.ndarray, metrics: Sequence[str]
+    ) -> dict[str, np.ndarray]:
         """Like compute_metric_values, but each array has shape (K, n)."""
         n, k = cm_samples.shape[0], cm_samples.shape[1]
         out = {metric: np.empty((k, n)) for metric in metrics}
         chunk = max(constants.MIN_CHUNK_SIZE, constants.CHUNK_BYTES // (8 * k * k))
         weights_t = cls._component_weights(k).T if k <= cls._MATMUL_MAX_CLASSES else None
-        with np.errstate(divide='ignore', invalid='ignore', over='ignore'):
+        with np.errstate(divide="ignore", invalid="ignore", over="ignore"):
             for start in range(0, n, chunk):
-                sub = cm_samples[start:start + chunk]
+                sub = cm_samples[start : start + chunk]
                 if weights_t is not None:
-                    parts = weights_t @ sub.reshape(-1, k * k).T   # (4K + 1, chunk)
-                    tp, fp, fn, tn = (parts[:k], parts[k:2 * k], parts[2 * k:3 * k],
-                                      parts[3 * k:4 * k])
-                    total = parts[4 * k:]
+                    parts = weights_t @ sub.reshape(-1, k * k).T  # (4K + 1, chunk)
+                    tp, fp, fn, tn = (
+                        parts[:k],
+                        parts[k : 2 * k],
+                        parts[2 * k : 3 * k],
+                        parts[3 * k : 4 * k],
+                    )
+                    total = parts[4 * k :]
                 else:
                     tp, fp, fn, tn, total = cls._components_by_sums(sub)
                 for metric in metrics:
-                    out[metric][:, start:start + len(sub)] = cls._vectorized_metric(
+                    out[metric][:, start : start + len(sub)] = cls._vectorized_metric(
                         metric, tp, fp, fn, tn, total
                     )
         return out
 
     @classmethod
-    def compute_metric_values(cls,
-                              cm_samples: np.ndarray,
-                              metrics: Sequence[str]) -> dict[str, np.ndarray]:
+    def compute_metric_values(
+        cls, cm_samples: np.ndarray, metrics: Sequence[str]
+    ) -> dict[str, np.ndarray]:
         """Compute metrics for every sample and class.
 
         Works through the samples in chunks, so temporary arrays stay small.
@@ -464,19 +444,19 @@ class MetricsCalculator:
         values = cls.compute_metric_values(cm[np.newaxis], [metric_name])
         return float(values[metric_name][0, j])
 
-    def _warn_nan(self, metric: str, class_name: str, n_nan: int, n_total: int) -> None:
+    def _warn_nan(
+        self, metric: str, class_name: str, n_nan: int, n_total: int, stacklevel: int = 4
+    ) -> None:
         warnings.warn(
             f"{n_nan:,} of {n_total:,} posterior samples of '{metric}' for "
             f"{class_name} are undefined (NaN) and were left out of its summary "
-            "statistics.",
+            "statistics. This happens when a denominator is zero in some draws, for "
+            "example with a very small prior on an empty row or column.",
             RuntimeWarning,
-            stacklevel=4,
+            stacklevel=stacklevel,
         )
 
-    def _calculate_storage(self,
-                           metrics: list[str],
-                           cil: float,
-                           ciu: float) -> None:
+    def _calculate_storage(self, metrics: list[str], cil: float, ciu: float) -> None:
         """Calculate metrics from stored samples (vectorized).
 
         Args:
@@ -490,32 +470,68 @@ class MetricsCalculator:
             raise RuntimeError("No samples available. Call model.sample(n) first.")
 
         # Raw metric samples are kept only when the sample count is manageable;
-        # otherwise compute one metric at a time to limit memory.
+        # otherwise compute one metric at a time to limit memory. A metric whose
+        # kept samples already cover every sample (for example when only its
+        # interval changes) is summarized again without being recomputed.
         keep_samples = n_samples <= constants.SAMPLE_THRESHOLD
-        batches = [metrics] if keep_samples else [[metric] for metric in metrics]
-
+        to_compute = []
+        for metric in metrics:
+            kept = self._kept_samples(metric, n_samples) if keep_samples else None
+            if kept is None:
+                to_compute.append(metric)
+            else:
+                self.results[metric] = self._summarize(metric, kept, cil, ciu, n_samples, True)
+        batches = [to_compute] if keep_samples else [[metric] for metric in to_compute]
         for batch in batches:
+            if not batch:
+                continue
             values = self.compute_metric_values(cm_samples, batch)
             for metric in batch:
                 metric_values = values.pop(metric)
-                metric_results = {}
-                for class_idx, class_name in enumerate(self.class_names):
-                    class_values = metric_values[:, class_idx]
-                    stats, n_nan = utils.summarize_samples(
-                        class_values, cil, ciu, log_scale=metric in self.LOG_SCALE_METRICS
-                    )
-                    if n_nan:
-                        self._warn_nan(metric, class_name, n_nan, n_samples)
-                    result: dict[str, Any] = dict(stats)
-                    if keep_samples:
-                        result['samples'] = class_values
-                    metric_results[class_name] = result
-                self.results[metric] = metric_results
+                per_class = {
+                    name: metric_values[:, idx] for idx, name in enumerate(self.class_names)
+                }
+                self.results[metric] = self._summarize(
+                    metric, per_class, cil, ciu, n_samples, keep_samples
+                )
 
-    def _calculate_streaming(self,
-                             metrics: list[str],
-                             cil: float,
-                             ciu: float) -> None:
+    def _kept_samples(self, metric: str, n_samples: int) -> dict[str, np.ndarray] | None:
+        """A metric's kept samples for each class, if they cover all n_samples."""
+        entry = self.results.get(metric)
+        if not entry:
+            return None
+        kept = {}
+        for class_name in self.class_names:
+            samples = entry.get(class_name, {}).get("samples")
+            if samples is None or len(samples) != n_samples:
+                return None
+            kept[class_name] = samples
+        return kept
+
+    def _summarize(
+        self,
+        metric: str,
+        per_class: dict[str, np.ndarray],
+        cil: float,
+        ciu: float,
+        n_samples: int,
+        keep_samples: bool,
+    ) -> dict[str, Any]:
+        """Summary statistics of one metric for every class (with its samples if kept)."""
+        metric_results = {}
+        for class_name, class_values in per_class.items():
+            stats, n_nan = utils.summarize_samples(
+                class_values, cil, ciu, log_scale=metric in self.LOG_SCALE_METRICS
+            )
+            if n_nan:
+                self._warn_nan(metric, class_name, n_nan, n_samples, stacklevel=5)
+            result: dict[str, Any] = dict(stats)
+            if keep_samples:
+                result["samples"] = class_values
+            metric_results[class_name] = result
+        return metric_results
+
+    def _calculate_streaming(self, metrics: list[str], cil: float, ciu: float) -> None:
         """Get pre-computed statistics from streaming mode.
 
         Args:
@@ -526,7 +542,7 @@ class MetricsCalculator:
         Raises:
             ValueError: If a metric was not tracked during streaming.
         """
-        tracked = getattr(self.storage, 'metrics', [])
+        tracked = getattr(self.storage, "metrics", [])
         missing = [metric for metric in metrics if metric not in tracked]
         if missing:
             raise ValueError(
@@ -544,15 +560,15 @@ class MetricsCalculator:
             stats = streaming_stats[metric]
             metric_results = {}
             for class_idx, class_name in enumerate(self.class_names):
-                n_nan = int(stats['n_nan'][class_idx])
+                n_nan = int(stats["n_nan"][class_idx])
                 if n_nan:
                     self._warn_nan(metric, class_name, n_nan, n_samples)
                 metric_results[class_name] = {
-                    'mean': float(stats['mean'][class_idx]),
-                    'std': float(stats['std'][class_idx]),
-                    'mode': float(stats['mode'][class_idx]),
-                    'ci_lower': float(stats['ci_lower'][class_idx]),
-                    'ci_upper': float(stats['ci_upper'][class_idx]),
+                    "mean": float(stats["mean"][class_idx]),
+                    "std": float(stats["std"][class_idx]),
+                    "mode": float(stats["mode"][class_idx]),
+                    "ci_lower": float(stats["ci_lower"][class_idx]),
+                    "ci_upper": float(stats["ci_upper"][class_idx]),
                 }
             self.results[metric] = metric_results
 
@@ -571,7 +587,7 @@ class MetricsCalculator:
         Returns:
             True positive count.
         """
-        return float(cm[j, j])
+        return float(np.asarray(cm, dtype=float)[j, j])
 
     @staticmethod
     def false_positive(cm: np.ndarray, j: int) -> float:
@@ -584,7 +600,9 @@ class MetricsCalculator:
         Returns:
             False positive count.
         """
-        return float(cm[:, j].sum() - MetricsCalculator.true_positive(cm, j))
+        return float(
+            np.asarray(cm, dtype=float)[:, j].sum() - MetricsCalculator.true_positive(cm, j)
+        )
 
     @staticmethod
     def false_negative(cm: np.ndarray, j: int) -> float:
@@ -597,7 +615,9 @@ class MetricsCalculator:
         Returns:
             False negative count.
         """
-        return float(cm[j, :].sum() - MetricsCalculator.true_positive(cm, j))
+        return float(
+            np.asarray(cm, dtype=float)[j, :].sum() - MetricsCalculator.true_positive(cm, j)
+        )
 
     @staticmethod
     def true_negative(cm: np.ndarray, j: int) -> float:
@@ -613,7 +633,7 @@ class MetricsCalculator:
         tp = MetricsCalculator.true_positive(cm, j)
         fp = MetricsCalculator.false_positive(cm, j)
         fn = MetricsCalculator.false_negative(cm, j)
-        return float(cm.sum() - (tp + fp + fn))
+        return float(np.asarray(cm, dtype=float).sum() - (tp + fp + fn))
 
     @staticmethod
     def condition_positive(cm: np.ndarray, j: int) -> float:
@@ -626,7 +646,7 @@ class MetricsCalculator:
         Returns:
             Condition positive count.
         """
-        return float(cm[j, :].sum())
+        return float(np.asarray(cm, dtype=float)[j, :].sum())
 
     @staticmethod
     def condition_negative(cm: np.ndarray, j: int) -> float:
@@ -639,8 +659,9 @@ class MetricsCalculator:
         Returns:
             Condition negative count.
         """
-        return float(cm.sum() - MetricsCalculator.condition_positive(cm, j))
-
+        return float(
+            np.asarray(cm, dtype=float).sum() - MetricsCalculator.condition_positive(cm, j)
+        )
 
     # =========================================================================
     # Metrics for a single confusion matrix (same formulas as _vectorized_metric)
@@ -659,7 +680,7 @@ class MetricsCalculator:
         Returns:
             Prevalence value.
         """
-        return MetricsCalculator._scalar_metric('prevalence', cm, j)
+        return MetricsCalculator._scalar_metric("prevalence", cm, j)
 
     @staticmethod
     def accuracy(cm: np.ndarray, j: int) -> float:
@@ -679,7 +700,7 @@ class MetricsCalculator:
         Returns:
             Per-class accuracy value.
         """
-        return MetricsCalculator._scalar_metric('accuracy', cm, j)
+        return MetricsCalculator._scalar_metric("accuracy", cm, j)
 
     @staticmethod
     def sensitivity(cm: np.ndarray, j: int) -> float:
@@ -694,7 +715,7 @@ class MetricsCalculator:
         Returns:
             Sensitivity value.
         """
-        return MetricsCalculator._scalar_metric('sensitivity', cm, j)
+        return MetricsCalculator._scalar_metric("sensitivity", cm, j)
 
     @staticmethod
     def specificity(cm: np.ndarray, j: int) -> float:
@@ -709,7 +730,7 @@ class MetricsCalculator:
         Returns:
             Specificity value.
         """
-        return MetricsCalculator._scalar_metric('specificity', cm, j)
+        return MetricsCalculator._scalar_metric("specificity", cm, j)
 
     @staticmethod
     def precision(cm: np.ndarray, j: int) -> float:
@@ -724,7 +745,7 @@ class MetricsCalculator:
         Returns:
             Precision value.
         """
-        return MetricsCalculator._scalar_metric('precision', cm, j)
+        return MetricsCalculator._scalar_metric("precision", cm, j)
 
     @staticmethod
     def negative_predictive_value(cm: np.ndarray, j: int) -> float:
@@ -739,7 +760,7 @@ class MetricsCalculator:
         Returns:
             NPV value.
         """
-        return MetricsCalculator._scalar_metric('negative_predictive_value', cm, j)
+        return MetricsCalculator._scalar_metric("negative_predictive_value", cm, j)
 
     @staticmethod
     def false_positive_rate(cm: np.ndarray, j: int) -> float:
@@ -754,7 +775,7 @@ class MetricsCalculator:
         Returns:
             FPR value.
         """
-        return MetricsCalculator._scalar_metric('false_positive_rate', cm, j)
+        return MetricsCalculator._scalar_metric("false_positive_rate", cm, j)
 
     @staticmethod
     def false_negative_rate(cm: np.ndarray, j: int) -> float:
@@ -769,7 +790,7 @@ class MetricsCalculator:
         Returns:
             FNR value.
         """
-        return MetricsCalculator._scalar_metric('false_negative_rate', cm, j)
+        return MetricsCalculator._scalar_metric("false_negative_rate", cm, j)
 
     @staticmethod
     def false_discovery_rate(cm: np.ndarray, j: int) -> float:
@@ -784,7 +805,7 @@ class MetricsCalculator:
         Returns:
             FDR value.
         """
-        return MetricsCalculator._scalar_metric('false_discovery_rate', cm, j)
+        return MetricsCalculator._scalar_metric("false_discovery_rate", cm, j)
 
     @staticmethod
     def false_omission_rate(cm: np.ndarray, j: int) -> float:
@@ -799,7 +820,7 @@ class MetricsCalculator:
         Returns:
             FOR value.
         """
-        return MetricsCalculator._scalar_metric('false_omission_rate', cm, j)
+        return MetricsCalculator._scalar_metric("false_omission_rate", cm, j)
 
     @staticmethod
     def f1_score(cm: np.ndarray, j: int) -> float:
@@ -814,7 +835,7 @@ class MetricsCalculator:
         Returns:
             F1 score value.
         """
-        return MetricsCalculator._scalar_metric('f1_score', cm, j)
+        return MetricsCalculator._scalar_metric("f1_score", cm, j)
 
     @staticmethod
     def balanced_accuracy(cm: np.ndarray, j: int) -> float:
@@ -829,7 +850,7 @@ class MetricsCalculator:
         Returns:
             Balanced accuracy value.
         """
-        return MetricsCalculator._scalar_metric('balanced_accuracy', cm, j)
+        return MetricsCalculator._scalar_metric("balanced_accuracy", cm, j)
 
     @staticmethod
     def fowlkes_mallows_index(cm: np.ndarray, j: int) -> float:
@@ -844,7 +865,7 @@ class MetricsCalculator:
         Returns:
             Fowlkes-Mallows index value.
         """
-        return MetricsCalculator._scalar_metric('fowlkes_mallows_index', cm, j)
+        return MetricsCalculator._scalar_metric("fowlkes_mallows_index", cm, j)
 
     @staticmethod
     def informedness(cm: np.ndarray, j: int) -> float:
@@ -859,7 +880,7 @@ class MetricsCalculator:
         Returns:
             Informedness value.
         """
-        return MetricsCalculator._scalar_metric('informedness', cm, j)
+        return MetricsCalculator._scalar_metric("informedness", cm, j)
 
     @staticmethod
     def markedness(cm: np.ndarray, j: int) -> float:
@@ -874,7 +895,7 @@ class MetricsCalculator:
         Returns:
             Markedness value.
         """
-        return MetricsCalculator._scalar_metric('markedness', cm, j)
+        return MetricsCalculator._scalar_metric("markedness", cm, j)
 
     @staticmethod
     def matthews_correlation_coefficient(cm: np.ndarray, j: int) -> float:
@@ -889,7 +910,7 @@ class MetricsCalculator:
         Returns:
             MCC value.
         """
-        return MetricsCalculator._scalar_metric('matthews_correlation_coefficient', cm, j)
+        return MetricsCalculator._scalar_metric("matthews_correlation_coefficient", cm, j)
 
     @staticmethod
     def positive_likelihood_ratio(cm: np.ndarray, j: int) -> float:
@@ -904,7 +925,7 @@ class MetricsCalculator:
         Returns:
             Positive LR value.
         """
-        return MetricsCalculator._scalar_metric('positive_likelihood_ratio', cm, j)
+        return MetricsCalculator._scalar_metric("positive_likelihood_ratio", cm, j)
 
     @staticmethod
     def negative_likelihood_ratio(cm: np.ndarray, j: int) -> float:
@@ -919,7 +940,7 @@ class MetricsCalculator:
         Returns:
             Negative LR value.
         """
-        return MetricsCalculator._scalar_metric('negative_likelihood_ratio', cm, j)
+        return MetricsCalculator._scalar_metric("negative_likelihood_ratio", cm, j)
 
     @staticmethod
     def diagnostic_odds_ratio(cm: np.ndarray, j: int) -> float:
@@ -934,7 +955,7 @@ class MetricsCalculator:
         Returns:
             DOR value.
         """
-        return MetricsCalculator._scalar_metric('diagnostic_odds_ratio', cm, j)
+        return MetricsCalculator._scalar_metric("diagnostic_odds_ratio", cm, j)
 
     @staticmethod
     def prevalence_threshold(cm: np.ndarray, j: int) -> float:
@@ -952,7 +973,7 @@ class MetricsCalculator:
         Returns:
             Prevalence threshold value.
         """
-        return MetricsCalculator._scalar_metric('prevalence_threshold', cm, j)
+        return MetricsCalculator._scalar_metric("prevalence_threshold", cm, j)
 
     @staticmethod
     def screening_coefficient(cm: np.ndarray, j: int) -> float:
@@ -970,7 +991,7 @@ class MetricsCalculator:
         Returns:
             Screening coefficient value.
         """
-        return MetricsCalculator._scalar_metric('screening_coefficient', cm, j)
+        return MetricsCalculator._scalar_metric("screening_coefficient", cm, j)
 
     @staticmethod
     def threat_score(cm: np.ndarray, j: int) -> float:
@@ -985,7 +1006,7 @@ class MetricsCalculator:
         Returns:
             Threat score value.
         """
-        return MetricsCalculator._scalar_metric('threat_score', cm, j)
+        return MetricsCalculator._scalar_metric("threat_score", cm, j)
 
     @staticmethod
     def cohens_kappa(cm: np.ndarray, j: int) -> float:
@@ -1002,7 +1023,7 @@ class MetricsCalculator:
         Returns:
             Cohen's kappa value.
         """
-        return MetricsCalculator._scalar_metric('cohens_kappa', cm, j)
+        return MetricsCalculator._scalar_metric("cohens_kappa", cm, j)
 
 
 # Populate the metric registry after the class body so that all static methods

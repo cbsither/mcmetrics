@@ -9,8 +9,8 @@ from mcmetrics import constants, utils
 # validate_confusion_matrix
 # ---------------------------------------------------------------------------
 
-class TestValidateConfusionMatrix:
 
+class TestValidateConfusionMatrix:
     def test_valid_cm(self):
         utils.validate_confusion_matrix(np.array([[5, 1], [2, 4]], dtype=float))
 
@@ -35,8 +35,8 @@ class TestValidateConfusionMatrix:
 # validate_prior
 # ---------------------------------------------------------------------------
 
-class TestValidatePrior:
 
+class TestValidatePrior:
     def test_scalar_prior(self):
         result = utils.validate_prior(1.0, (2, 2))
         assert result.shape == (2, 2)
@@ -82,8 +82,8 @@ class TestValidatePrior:
 # validate_sample_size
 # ---------------------------------------------------------------------------
 
-class TestValidateSampleSize:
 
+class TestValidateSampleSize:
     def test_valid(self):
         utils.validate_sample_size(1000)
 
@@ -108,8 +108,8 @@ class TestValidateSampleSize:
 # calculate_ci_bounds
 # ---------------------------------------------------------------------------
 
-class TestCalculateCiBounds:
 
+class TestCalculateCiBounds:
     def test_symmetric(self):
         lo, hi = utils.calculate_ci_bounds(0.95)
         assert abs(lo - 0.025) < 1e-10
@@ -143,13 +143,13 @@ class TestCalculateCiBounds:
 # validate_metrics_list
 # ---------------------------------------------------------------------------
 
-class TestValidateMetricsList:
 
+class TestValidateMetricsList:
     def test_string(self):
-        assert utils.validate_metrics_list('accuracy') == ['accuracy']
+        assert utils.validate_metrics_list("accuracy") == ["accuracy"]
 
     def test_list(self):
-        assert utils.validate_metrics_list(['a', 'b']) == ['a', 'b']
+        assert utils.validate_metrics_list(["a", "b"]) == ["a", "b"]
 
     def test_bad_type(self):
         with pytest.raises(TypeError):
@@ -164,11 +164,11 @@ class TestValidateMetricsList:
 # validate_class_names
 # ---------------------------------------------------------------------------
 
-class TestValidateClassNames:
 
+class TestValidateClassNames:
     def test_validate_class_names_non_list(self):
         with pytest.raises(TypeError, match="list"):
-            utils.validate_class_names(('A', 'B'), 2)
+            utils.validate_class_names(("A", "B"), 2)
 
     def test_validate_class_names_non_string_elements(self):
         with pytest.raises(ValueError, match="strings"):
@@ -179,8 +179,8 @@ class TestValidateClassNames:
 # get_optimal_thread_count
 # ---------------------------------------------------------------------------
 
-class TestGetOptimalThreadCount:
 
+class TestGetOptimalThreadCount:
     def test_auto(self):
         result = utils.get_optimal_thread_count(1_000_000)
         assert result >= 1
@@ -197,6 +197,7 @@ class TestGetOptimalThreadCount:
         """requested_threads=0 means use all CPUs."""
         result = utils.get_optimal_thread_count(1_000_000, requested_threads=0)
         import multiprocessing
+
         assert result >= 1
         assert result <= multiprocessing.cpu_count()
 
@@ -205,8 +206,8 @@ class TestGetOptimalThreadCount:
 # smooth_histogram
 # ---------------------------------------------------------------------------
 
-class TestSmoothHistogram:
 
+class TestSmoothHistogram:
     def test_smooth_histogram_basic(self):
         hist = np.random.default_rng(0).random(100)
         result = utils.smooth_histogram(hist)
@@ -222,12 +223,15 @@ class TestSmoothHistogram:
 # Input validation fixes
 # ---------------------------------------------------------------------------
 
-class TestValidationFixes:
 
-    @pytest.mark.parametrize("cm", [
-        np.array([[np.nan, 1], [1, 5]]),
-        np.array([[np.inf, 1], [1, 5]]),
-    ])
+class TestValidationFixes:
+    @pytest.mark.parametrize(
+        "cm",
+        [
+            np.array([[np.nan, 1], [1, 5]]),
+            np.array([[np.inf, 1], [1, 5]]),
+        ],
+    )
     def test_cm_non_finite(self, cm):
         with pytest.raises(ValueError, match="NaN or infinite"):
             utils.validate_confusion_matrix(cm)
@@ -241,7 +245,7 @@ class TestValidationFixes:
         result = utils.validate_prior(prior, (2, 2))
         np.testing.assert_allclose(result, float(prior))
 
-    @pytest.mark.parametrize("prior", [float('nan'), float('inf'), 0, -0.5])
+    @pytest.mark.parametrize("prior", [float("nan"), float("inf"), 0, -0.5])
     def test_bad_scalar_prior(self, prior):
         with pytest.raises(ValueError, match="positive finite"):
             utils.validate_prior(prior, (2, 2))
@@ -271,30 +275,30 @@ class TestValidationFixes:
 
     def test_duplicate_class_names(self):
         with pytest.raises(ValueError, match="unique"):
-            utils.validate_class_names(['A', 'A'], 2)
+            utils.validate_class_names(["A", "A"], 2)
 
     def test_validate_labels(self):
         assert utils.validate_labels(np.array([0, 1, 2])) == [0, 1, 2]
-        assert utils.validate_labels(('a', 'b')) == ['a', 'b']
+        assert utils.validate_labels(("a", "b")) == ["a", "b"]
         with pytest.raises(ValueError, match="unique"):
             utils.validate_labels([0, 0, 1])
         with pytest.raises(ValueError, match="at least one"):
             utils.validate_labels([])
         with pytest.raises(TypeError):
-            utils.validate_labels('ab')
+            utils.validate_labels("ab")
 
     def test_default_class_names(self):
-        assert utils.default_class_names([0, 2]) == ['Class 0', 'Class 2']
-        assert utils.default_class_names(['cat', 'dog']) == ['cat', 'dog']
+        assert utils.default_class_names([0, 2]) == ["Class 0", "Class 2"]
+        assert utils.default_class_names(["cat", "dog"]) == ["cat", "dog"]
 
     def test_metrics_list_tuple(self):
-        assert utils.validate_metrics_list(('a', 'b')) == ['a', 'b']
+        assert utils.validate_metrics_list(("a", "b")) == ["a", "b"]
 
     def test_metrics_list_empty(self):
         with pytest.raises(ValueError, match="At least one"):
             utils.validate_metrics_list([])
 
-    @pytest.mark.parametrize("bad", [-2, 1.5, True, 'all'])
+    @pytest.mark.parametrize("bad", [-2, 1.5, True, "all"])
     def test_invalid_thread_count(self, bad):
         with pytest.raises(ValueError, match="n_threads"):
             utils.get_optimal_thread_count(1_000_000, requested_threads=bad)
@@ -304,8 +308,8 @@ class TestValidationFixes:
 # Credible interval bounds
 # ---------------------------------------------------------------------------
 
-class TestCiBoundsFixes:
 
+class TestCiBoundsFixes:
     def test_cil_only_must_be_below_half(self):
         """cil=0.9 alone used to give the inverted interval (0.9, 0.1)."""
         with pytest.raises(ValueError, match="cil < 0.5"):
@@ -333,8 +337,8 @@ class TestCiBoundsFixes:
 # Smoothing and robust statistics
 # ---------------------------------------------------------------------------
 
-class TestSmoothingAndStatistics:
 
+class TestSmoothingAndStatistics:
     def test_smoothing_matches_scipy(self):
         """Same result as scipy's Savitzky-Golay filter (no scipy needed at runtime)."""
         signal = pytest.importorskip("scipy.signal")
@@ -352,7 +356,7 @@ class TestSmoothingAndStatistics:
         hist = np.random.default_rng(3).poisson(40, 300).astype(float)
         with_scipy = utils.smooth_histogram(hist, 51, 3)
         try:
-            with mock.patch.dict(sys.modules, {'scipy': None, 'scipy.signal': None}):
+            with mock.patch.dict(sys.modules, {"scipy": None, "scipy.signal": None}):
                 importlib.reload(utils)
                 without_scipy = utils.smooth_histogram(hist, 51, 3)
         finally:
@@ -362,8 +366,9 @@ class TestSmoothingAndStatistics:
     def test_quantiles_with_inf_match_numpy(self):
         x = np.random.default_rng(1).normal(size=999)
         levels = [0.0, 0.025, 0.5, 0.975, 1.0]
-        np.testing.assert_allclose(utils.quantiles_with_inf(x, 0, 0, levels),
-                                   np.quantile(x, levels))
+        np.testing.assert_allclose(
+            utils.quantiles_with_inf(x, 0, 0, levels), np.quantile(x, levels)
+        )
 
     def test_quantiles_next_to_inf(self):
         x = np.arange(100, dtype=float)
@@ -375,16 +380,16 @@ class TestSmoothingAndStatistics:
         values = np.concatenate([np.linspace(1, 2, 1000), [np.inf, np.nan]])
         stats, n_nan = utils.summarize_samples(values, 0.025, 0.975)
         assert n_nan == 1
-        assert stats['mean'] == np.inf
-        assert stats['std'] == np.inf
-        assert np.isfinite(stats['ci_lower']) and np.isfinite(stats['ci_upper'])
-        assert 1 <= stats['mode'] <= 2
+        assert stats["mean"] == np.inf
+        assert stats["std"] == np.inf
+        assert np.isfinite(stats["ci_lower"]) and np.isfinite(stats["ci_upper"])
+        assert 1 <= stats["mode"] <= 2
 
     def test_summarize_finite(self):
         values = np.random.default_rng(2).normal(5, 2, 10_000)
         stats, n_nan = utils.summarize_samples(values, 0.025, 0.975)
         assert n_nan == 0
-        assert stats['mean'] == pytest.approx(np.mean(values))
-        assert stats['std'] == pytest.approx(np.std(values, ddof=1))
-        assert stats['ci_lower'] == pytest.approx(np.quantile(values, 0.025))
-        assert abs(stats['mode'] - 5) < 0.3
+        assert stats["mean"] == pytest.approx(np.mean(values))
+        assert stats["std"] == pytest.approx(np.std(values, ddof=1))
+        assert stats["ci_lower"] == pytest.approx(np.quantile(values, 0.025))
+        assert abs(stats["mode"] - 5) < 0.3

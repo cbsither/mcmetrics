@@ -1,5 +1,4 @@
 /scratch
-mcmetrics/_main_old.py
 /.venv
 /mcmetrics.egg-info
 /tests/__pycache__
@@ -11,6 +10,9 @@ mcmetrics-*/
 *.tmp.*
 *.pyc
 .coverage
+htmlcov/
+coverage.xml
+.ipynb_checkpoints/
 .mypy_cache/
 .ruff_cache/
 .vscode/

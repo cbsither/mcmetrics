@@ -12,7 +12,7 @@ import numpy as np
 from mcmetrics import constants, utils
 from mcmetrics.storage import SampleStorage
 
-__all__ = ['Sampler']
+__all__ = ["Sampler"]
 
 SeedLike = int | np.random.Generator | np.random.SeedSequence | None
 
@@ -55,11 +55,13 @@ class Sampler:
         n_threads: Number of threads used by the last ``generate()`` call.
     """
 
-    def __init__(self,
-                 confusion_matrix: np.ndarray,
-                 prior: float | np.ndarray,
-                 n_threads: int = -1,
-                 seed: SeedLike = None):
+    def __init__(
+        self,
+        confusion_matrix: np.ndarray,
+        prior: float | np.ndarray,
+        n_threads: int = -1,
+        seed: SeedLike = None,
+    ):
         """Initialize sampler.
 
         Args:
@@ -96,11 +98,13 @@ class Sampler:
         bytes_per_sample = 8 * self.matrix_size * self.matrix_size
         return max(constants.MIN_CHUNK_SIZE, constants.CHUNK_BYTES // bytes_per_sample)
 
-    def generate(self,
-                 n: int,
-                 storage: SampleStorage,
-                 chunk_size: int | None = None,
-                 n_threads: int | None = None) -> None:
+    def generate(
+        self,
+        n: int,
+        storage: SampleStorage,
+        chunk_size: int | None = None,
+        n_threads: int | None = None,
+    ) -> None:
         """Generate posterior samples and store them.
 
         Args:
@@ -118,8 +122,11 @@ class Sampler:
 
         if chunk_size is None:
             chunk_size = self.default_chunk_size()
-        elif isinstance(chunk_size, bool) or not isinstance(chunk_size, (int, np.integer)) \
-                or chunk_size < 1:
+        elif (
+            isinstance(chunk_size, bool)
+            or not isinstance(chunk_size, (int, np.integer))
+            or chunk_size < 1
+        ):
             raise ValueError(f"chunk_size must be a positive integer, got {chunk_size!r}")
         chunk_size = int(chunk_size)
 
@@ -148,6 +155,7 @@ class Sampler:
 
     def _fill(self, block: np.ndarray, bounds: list[tuple[int, int]]) -> None:
         """Write every chunk into its slice of a preallocated block."""
+
         def fill_chunk(start: int, stop: int, rng: np.random.Generator) -> None:
             block[start:stop] = self._generate_chunk(stop - start, rng)
 
@@ -156,13 +164,18 @@ class Sampler:
                 fill_chunk(start, stop, self._next_rng())
             return
 
-        with ThreadPoolExecutor(max_workers=self.n_threads) as executor:
+        executor = ThreadPoolExecutor(max_workers=self.n_threads)
+        try:
             futures = [
-                executor.submit(fill_chunk, start, stop, self._next_rng())
-                for start, stop in bounds
+                executor.submit(fill_chunk, start, stop, self._next_rng()) for start, stop in bounds
             ]
             for future in futures:
                 future.result()
+        except BaseException:
+            # On Ctrl-C or an error, drop the queued chunks instead of waiting for them.
+            executor.shutdown(wait=False, cancel_futures=True)
+            raise
+        executor.shutdown(wait=True)
 
     def _stream(self, storage: SampleStorage, bounds: list[tuple[int, int]]) -> None:
         """Pass chunks to the storage in order, with few chunks in memory."""
@@ -173,7 +186,8 @@ class Sampler:
 
         window = self.n_threads + 2  # chunks generated but not yet consumed
         remaining = iter(bounds)
-        with ThreadPoolExecutor(max_workers=self.n_threads) as executor:
+        executor = ThreadPoolExecutor(max_workers=self.n_threads)
+        try:
             pending: deque[Future] = deque()
 
             def submit_next() -> None:
@@ -191,6 +205,10 @@ class Sampler:
                 storage.add_samples(chunk)
                 del chunk
                 submit_next()
+        except BaseException:
+            executor.shutdown(wait=False, cancel_futures=True)
+            raise
+        executor.shutdown(wait=True)
 
     def _generate_chunk(self, n: int, rng: np.random.Generator) -> np.ndarray:
         """Generate a chunk of confusion matrix samples.
@@ -215,9 +233,3 @@ class Sampler:
         """
         self._seed_seq = _seed_sequence(seed)
         self._n_spawned = 0
-        # Generator for direct use, on a branch that chunk children never use.
-        self._rng = np.random.default_rng(np.random.SeedSequence(
-            self._seed_seq.entropy,
-            spawn_key=(*self._seed_seq.spawn_key, 2**63),
-            pool_size=self._seed_seq.pool_size,
-        ))

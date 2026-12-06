@@ -58,20 +58,18 @@ class TestSamplerChunk:
 
     def test_generate_chunk_shape(self):
         s = Sampler(CM, PRIOR)
-        chunk = s._generate_chunk(50, s._rng)
+        chunk = s._generate_chunk(50, np.random.default_rng(0))
         assert chunk.shape == (50, 2, 2)
 
     def test_generate_chunk_positive(self):
         s = Sampler(CM, PRIOR)
-        chunk = s._generate_chunk(100, s._rng)
+        chunk = s._generate_chunk(100, np.random.default_rng(0))
         assert np.all(chunk >= 0)
 
-    def test_dirichlet_rows_sum_to_one(self):
+    def test_samples_sum_to_the_observed_total(self):
         s = Sampler(CM, PRIOR)
-        alpha = s.alpha.flatten()
-        samples = s._rng.dirichlet(alpha, 200)
-        row_sums = samples.sum(axis=1)
-        np.testing.assert_allclose(row_sums, 1.0, atol=1e-10)
+        chunk = s._generate_chunk(200, np.random.default_rng(0))
+        np.testing.assert_allclose(chunk.sum(axis=(1, 2)), np.sum(CM))
 
 
 class TestSamplerSeed:
@@ -88,9 +86,7 @@ class TestSamplerSeed:
         store2 = InMemoryStorage(MATRIX_SHAPE)
         s.generate(100, store2)
 
-        np.testing.assert_array_equal(
-            store1.get_samples(), store2.get_samples()
-        )
+        np.testing.assert_array_equal(store1.get_samples(), store2.get_samples())
 
 
 class TestSamplerChunking:
@@ -102,17 +98,19 @@ class TestSamplerChunking:
             storage = InMemoryStorage(MATRIX_SHAPE)
             Sampler(CM, PRIOR, seed=9).generate(300_000, storage, n_threads=n_threads)
             return storage.get_samples()
+
         np.testing.assert_array_equal(run(1), run(threads))
 
     def test_streaming_same_any_thread_count(self):
         from mcmetrics.storage import StreamingStorage
 
         def run(n_threads):
-            storage = StreamingStorage(MATRIX_SHAPE, metrics=['sensitivity'])
+            storage = StreamingStorage(MATRIX_SHAPE, metrics=["sensitivity"])
             Sampler(CM, PRIOR, seed=9).generate(300_000, storage, n_threads=n_threads)
-            return storage.get_statistics()['sensitivity']
+            return storage.get_statistics()["sensitivity"]
+
         one, four = run(1), run(4)
-        for key in ('mean', 'std', 'ci_lower', 'ci_upper'):
+        for key in ("mean", "std", "ci_lower", "ci_upper"):
             np.testing.assert_array_equal(one[key], four[key])
 
     def test_chunk_size_depends_on_matrix_size(self):
