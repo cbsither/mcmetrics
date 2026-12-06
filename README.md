@@ -77,7 +77,8 @@ and negative predictive value.
 Every metric is computed for each class against all the others, so a binary problem has an
 entry for each class: read the one for the class you treat as positive. `get_results()` returns
 a dictionary keyed by metric, then class, then statistic: `mean`, `std`, `mode`, `ci_lower` and
-`ci_upper`, plus `samples` (the metric's posterior draws) in memory mode.
+`ci_upper`, plus `samples` (the metric's posterior draws) in memory mode for runs of up to 10
+million samples (`constants.SAMPLE_THRESHOLD`).
 
 ## Tutorials
 
@@ -135,11 +136,16 @@ informed = MCMetrics(cm=cm, prior=np.array([[50, 5],
                                             [5, 50]]))
 ```
 
-One pseudo-count per cell is a flat prior over the cell probabilities, but not over one-vs-rest
-metrics when there are more than two classes: before seeing any data it implies a
-Beta(1, K−1) distribution for sensitivity with K classes. With few test cases per class this
-pulls estimates down noticeably. A perfect 10-class classifier tested on 5 cases per class gets
-a posterior mean sensitivity of 0.40.
+One pseudo-count per cell is a flat prior over the cell probabilities. With two classes it is
+also flat for sensitivity, specificity, precision and negative predictive value, but not for
+metrics that combine more cells, such as accuracy, F1 or MCC. With more than two classes it is not
+flat even for sensitivity: before seeing any data it implies a Beta(1, K−1) distribution for K
+classes. With few test cases per class this pulls estimates down noticeably. A perfect 10-class
+classifier tested on 5 cases per class gets a posterior mean sensitivity of 0.40.
+
+A very small prior on an empty row or column can make cell probabilities underflow to zero, so
+that a metric is undefined (0/0) in some draws. Those draws are left out of the summaries, with a
+warning.
 
 ### Credible intervals
 
@@ -228,6 +234,21 @@ the interval include both the uncertainty within each fold and the variation bet
 `fold_means` and `fold_stds` hold the per-fold values. `get_fold_results(i)` returns the results
 of fold `i`.
 
+Because the pooled distribution mixes the folds' posteriors, its interval is about as wide as a
+single fold's, and the prior counts once in every fold, pulling each fold's estimate as it would
+on a test set of that size. To treat the out-of-fold predictions as one test set instead, pass the
+predictions from scikit-learn's `cross_val_predict` to `MCMetrics`:
+
+```python
+from sklearn.model_selection import cross_val_predict
+
+out_of_fold = cross_val_predict(LogisticRegression(), X, y, cv=StratifiedKFold(n_splits=5))
+combined = MCMetrics(y_true=y, y_pred=out_of_fold, seed=0).sample(n=100_000)
+```
+
+Its interval is narrower, but it ignores the variation between the models trained on different
+folds.
+
 Any scikit-learn splitter works, including `KFold`, `ShuffleSplit`, `TimeSeriesSplit`,
 `LeaveOneOut` and group splitters such as `GroupKFold`, which take
 `cv_model.fit(X, y, groups=groups)`. Every fold uses the same classes (all classes in `y`, or
@@ -270,8 +291,8 @@ constants.MEMORY_WARNING_BYTES = 2_000_000_000   # warn above this estimated RAM
 ### Plotting
 
 The plotting functions need matplotlib and return its Axes or Figure for further changes. Most
-of them plot posterior samples, so they need a model in memory mode with the metrics they show
-already calculated:
+of them plot posterior samples, so the metrics they show must be calculated on a model that keeps
+its samples (memory mode, up to 10 million samples):
 
 ```python
 from mcmetrics import (plot_ci_width, plot_cv_folds, plot_metric_comparison,
@@ -357,7 +378,7 @@ The results describe the population the test set was drawn from, so they assume:
 | `get_results(metric=None)` | Results keyed by metric, class and statistic |
 | `get_summary(metric, class_name=None)` | Statistics for one metric and class |
 | `save(path)`, `MCMetrics.load(path)` | Save or load a model with pickle |
-| `close()` | Release the samples; results stay available |
+| `close()` | Release the samples, including the metrics' samples; results keep their summary statistics |
 | `confusion_matrix`, `class_names`, `n_classes`, `n_samples`, `is_streaming` | Model state |
 
 `CVMetrics(estimator, cv=None, n_samples=100_000, metrics=None, class_names=None, n_threads=None, prior=1, labels=None, seed=None)`
