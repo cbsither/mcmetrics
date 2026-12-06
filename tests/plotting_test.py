@@ -360,6 +360,15 @@ class TestPlotPosterior:
         assert ax.get_xlabel() == "Sensitivity (Positive)"
         plt.close('all')
 
+    def test_bars_are_proportions(self, basic_model):
+        plt = pytest.importorskip("matplotlib.pyplot")
+        from mcmetrics.plotting import plot_posterior
+
+        ax = plot_posterior(basic_model, 'sensitivity')
+        assert sum(bar.get_height() for bar in ax.containers[0]) == pytest.approx(1.0)
+        assert ax.get_ylabel() == "Proportion of draws"
+        plt.close('all')
+
     def test_class_name_param(self, basic_model):
         plt = pytest.importorskip("matplotlib.pyplot")
         from mcmetrics.plotting import plot_posterior
@@ -498,6 +507,16 @@ class TestPlotMetricComparison:
         assert [ax.get_xlabel() for ax in fig.axes] == [
             "Sensitivity (Positive)", "Precision (Positive)"
         ]
+        plt.close('all')
+
+    def test_bars_are_proportions(self, basic_model):
+        plt = pytest.importorskip("matplotlib.pyplot")
+        from mcmetrics.plotting import plot_metric_comparison
+
+        fig = plot_metric_comparison(basic_model, ['sensitivity', 'precision'])
+        for ax in fig.axes:
+            assert sum(bar.get_height() for bar in ax.containers[0]) == pytest.approx(1.0)
+            assert ax.get_ylabel() == "Proportion of draws"
         plt.close('all')
 
     def test_class_name_param(self, basic_model):

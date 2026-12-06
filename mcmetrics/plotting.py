@@ -144,9 +144,12 @@ def _histogram_range(samples: np.ndarray) -> tuple[float, float]:
 def _draw_histogram(ax: Any, samples: np.ndarray, bins: int, **style: Any) -> tuple[float, float]:
     """Histogram of finite samples; returns the x-range it covers.
 
-    Positive samples spanning more than four orders of magnitude (heavy-tailed
-    ratios) are drawn on a log x-axis over their central 99.8%.
+    Each bar is the proportion of the draws that fall in its bin, so the
+    heights do not depend on how many posterior draws were taken. Positive
+    samples spanning more than four orders of magnitude (heavy-tailed ratios)
+    are drawn on a log x-axis over their central 99.8%.
     """
+    style['weights'] = np.full(samples.shape, 1.0 / max(samples.size, 1))
     lo, hi = float(np.min(samples)), float(np.max(samples))
     with np.errstate(over='ignore', divide='ignore'):
         wide = lo > 0 and hi / lo > 1e4
@@ -457,6 +460,8 @@ def plot_posterior(
         title: str | None = None) -> Any:
     """Plot the posterior distribution of a metric as a histogram.
 
+    Bar heights are proportions of the posterior draws.
+
     Displays the distribution of posterior samples for a single metric
     and class, with optional mean line and credible interval shading.
     Positive samples spanning more than four orders of magnitude (heavy-tailed
@@ -534,7 +539,7 @@ def plot_posterior(
 
     display_metric = metric.replace('_', ' ').title()
     ax.set_xlabel(f'{display_metric} ({class_name})', fontsize=11)
-    ax.set_ylabel('Frequency', fontsize=11)
+    ax.set_ylabel('Proportion of draws', fontsize=11)
     if show_mean or show_ci:
         ax.legend(fontsize=9)
     ax.grid(True, alpha=0.3)
@@ -558,6 +563,8 @@ def plot_metric_comparison(
         figsize: tuple[float, float] | None = None,
         title: str | None = None) -> Any:
     """Plot side-by-side posterior histograms for multiple metrics or models.
+
+    Bar heights are proportions of the posterior draws.
 
     Positive samples spanning more than four orders of magnitude (heavy-tailed
     ratios) are shown on a log x-axis.
@@ -647,9 +654,9 @@ def plot_metric_comparison(
             display_metric = metric.replace('_', ' ').title()
             ax.set_xlabel(f'{display_metric} ({cls})', fontsize=10)
             if n_models > 1:
-                ax.set_ylabel(f'Frequency ({model.model_name})', fontsize=10)
+                ax.set_ylabel(f'Proportion of draws ({model.model_name})', fontsize=10)
             else:
-                ax.set_ylabel('Frequency', fontsize=10)
+                ax.set_ylabel('Proportion of draws', fontsize=10)
             ax.legend(fontsize=8)
             ax.grid(True, alpha=0.3)
 
