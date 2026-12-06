@@ -17,3 +17,7 @@ coverage.xml
 .ruff_cache/
 .vscode/
 .claude/settings.local.json
+
+# Private project notebook and Claude instructions (never committed)
+/notebook/
+/CLAUDE.local.md
