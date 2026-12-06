@@ -27,7 +27,7 @@ def test_cvmetrics_initialization():
     cv_model = CVMetrics(
         estimator=LogisticRegression(),
         cv=KFold(n_splits=3),
-        n_samples=1_000
+        n_samples=1_000, seed=0
     )
 
     assert cv_model is not None, "Should create CVMetrics instance"
@@ -42,7 +42,7 @@ def test_cvmetrics_custom_prior():
         estimator=LogisticRegression(random_state=42),
         cv=KFold(n_splits=2),
         n_samples=5_000,
-        prior=prior
+        prior=prior, seed=0
     )
 
     assert cv_model.prior is not None, "Prior should be set"
@@ -59,7 +59,7 @@ def test_cvmetrics_fit():
         estimator=LogisticRegression(random_state=42),
         cv=KFold(n_splits=3),
         n_samples=5_000,
-        metrics=['sensitivity', 'specificity']
+        metrics=['sensitivity', 'specificity'], seed=0
     )
 
     cv_model.fit(X_TEST, Y_TEST)
@@ -74,7 +74,7 @@ def test_cvmetrics_get_results_aggregated():
         estimator=LogisticRegression(random_state=42),
         cv=KFold(n_splits=3),
         n_samples=5_000,
-        metrics=['sensitivity']
+        metrics=['sensitivity'], seed=0
     )
 
     cv_model.fit(X_TEST, Y_TEST)
@@ -99,7 +99,7 @@ def test_cvmetrics_get_fold_results():
     cv_model = CVMetrics(
         estimator=LogisticRegression(random_state=42),
         cv=KFold(n_splits=3),
-        n_samples=5_000
+        n_samples=5_000, seed=0
     )
 
     cv_model.fit(X_TEST, Y_TEST)
@@ -117,7 +117,7 @@ def test_cvmetrics_get_fold_models():
     cv_model = CVMetrics(
         estimator=LogisticRegression(random_state=42),
         cv=KFold(n_splits=3),
-        n_samples=5_000
+        n_samples=5_000, seed=0
     )
 
     cv_model.fit(X_TEST, Y_TEST)
@@ -134,7 +134,7 @@ def test_cvmetrics_summary():
         estimator=LogisticRegression(random_state=42),
         cv=KFold(n_splits=3),
         n_samples=5_000,
-        metrics=['sensitivity', 'specificity']
+        metrics=['sensitivity', 'specificity'], seed=0
     )
 
     cv_model.fit(X_TEST, Y_TEST)
@@ -149,7 +149,7 @@ def test_cvmetrics_stratified_kfold():
     cv_model = CVMetrics(
         estimator=LogisticRegression(random_state=42),
         cv=StratifiedKFold(n_splits=5),
-        n_samples=3_000
+        n_samples=3_000, seed=0
     )
 
     cv_model.fit(X_TEST, Y_TEST)
@@ -162,7 +162,7 @@ def test_cvmetrics_repr():
     cv_model = CVMetrics(
         estimator=LogisticRegression(),
         cv=KFold(n_splits=3),
-        n_samples=1_000
+        n_samples=1_000, seed=0
     )
 
     repr_str = repr(cv_model)
@@ -181,7 +181,7 @@ def test_cvmetrics_not_fitted_error():
     """Test that methods raise error when not fitted."""
     cv_model = CVMetrics(
         estimator=LogisticRegression(),
-        cv=KFold(n_splits=3)
+        cv=KFold(n_splits=3), seed=0
     )
 
     with pytest.raises(RuntimeError, match="not fitted"):
@@ -198,7 +198,7 @@ def test_cvmetrics_invalid_fold_index():
     """Test that invalid fold index raises error."""
     cv_model = CVMetrics(
         estimator=LogisticRegression(random_state=42),
-        cv=KFold(n_splits=3)
+        cv=KFold(n_splits=3), seed=0
     )
 
     cv_model.fit(X_TEST, Y_TEST)
@@ -215,7 +215,7 @@ def test_get_fold_models_not_fitted():
     """get_fold_models before fit → RuntimeError."""
     cv_model = CVMetrics(
         estimator=LogisticRegression(),
-        cv=KFold(n_splits=3)
+        cv=KFold(n_splits=3), seed=0
     )
     with pytest.raises(RuntimeError, match="not fitted"):
         cv_model.get_fold_models()
@@ -226,7 +226,7 @@ def test_negative_fold_index():
     cv_model = CVMetrics(
         estimator=LogisticRegression(random_state=42),
         cv=KFold(n_splits=3),
-        n_samples=1_000
+        n_samples=1_000, seed=0
     )
     cv_model.fit(X_TEST, Y_TEST)
 
@@ -249,7 +249,7 @@ def test_cvmetrics_invalid_metric_init():
         CVMetrics(
             estimator=LogisticRegression(),
             cv=KFold(n_splits=3),
-            metrics=['bogus_metric']
+            metrics=['bogus_metric'], seed=0
         )
 
 
@@ -267,7 +267,7 @@ def _sorted_three_class_data():
 
 def test_fit_keyword_arguments():
     """fit(X=..., y=...) works, as for sklearn estimators."""
-    cv_model = CVMetrics(LogisticRegression(), cv=KFold(3), n_samples=1_000)
+    cv_model = CVMetrics(LogisticRegression(), cv=KFold(3), n_samples=1_000, seed=0)
     cv_model.fit(X=X_TEST, y=Y_TEST)
     assert cv_model._is_fitted
 
@@ -275,7 +275,7 @@ def test_fit_keyword_arguments():
 def test_class_missing_from_folds():
     features, labels = _sorted_three_class_data()
     cv_model = CVMetrics(LogisticRegression(max_iter=500), cv=KFold(n_splits=3),
-                         n_samples=1_000, metrics=['sensitivity'])
+                         n_samples=1_000, metrics=['sensitivity'], seed=0)
     cv_model.fit(features, labels)
     assert all(f['confusion_matrix'].shape == (3, 3) for f in cv_model.fold_results)
     assert list(cv_model.get_results()['sensitivity']) == ['Class 0', 'Class 1', 'Class 2']
@@ -284,7 +284,7 @@ def test_class_missing_from_folds():
 def test_class_missing_from_folds_with_class_names():
     features, labels = _sorted_three_class_data()
     cv_model = CVMetrics(LogisticRegression(max_iter=500), cv=KFold(n_splits=3),
-                         n_samples=1_000, metrics=['sensitivity'], class_names=['a', 'b', 'c'])
+                         n_samples=1_000, metrics=['sensitivity'], class_names=['a', 'b', 'c'], seed=0)
     cv_model.fit(features, labels)
     assert list(cv_model.get_results()['sensitivity']) == ['a', 'b', 'c']
 
@@ -298,24 +298,24 @@ def test_rare_class_stratified():
     features = rng.normal(size=(len(labels), 3)) + labels[:, None]
     cv_model = CVMetrics(RandomForestClassifier(n_estimators=10, random_state=0),
                          cv=StratifiedKFold(5, shuffle=True, random_state=0),
-                         n_samples=1_000, metrics=['sensitivity'])
+                         n_samples=1_000, metrics=['sensitivity'], seed=0)
     cv_model.fit(features, labels)
     assert len(cv_model.get_results()['sensitivity']) == 3
 
 
 def test_class_names_count_checked_before_fitting():
     cv_model = CVMetrics(LogisticRegression(), cv=KFold(3), n_samples=1_000,
-                         class_names=['a', 'b', 'c'])
+                         class_names=['a', 'b', 'c'], seed=0)
     with pytest.raises(ValueError, match="class names"):
         cv_model.fit(X_TEST, Y_TEST)
 
 
 def test_labels_argument():
-    cv_model = CVMetrics(LogisticRegression(), cv=KFold(3), n_samples=1_000, labels=[0, 1, 2])
+    cv_model = CVMetrics(LogisticRegression(), cv=KFold(3), n_samples=1_000, labels=[0, 1, 2], seed=0)
     cv_model.fit(X_TEST, Y_TEST)
     assert cv_model.fold_results[0]['confusion_matrix'].shape == (3, 3)
 
-    bad = CVMetrics(LogisticRegression(), cv=KFold(3), n_samples=1_000, labels=[0])
+    bad = CVMetrics(LogisticRegression(), cv=KFold(3), n_samples=1_000, labels=[0], seed=0)
     with pytest.raises(ValueError, match="labels must list every class"):
         bad.fit(X_TEST, Y_TEST)
 
@@ -323,7 +323,7 @@ def test_labels_argument():
 def test_leave_one_out_and_repr():
     from sklearn.model_selection import LeaveOneOut
     cv_model = CVMetrics(LogisticRegression(), cv=LeaveOneOut(), n_samples=200,
-                         metrics=['sensitivity'])
+                         metrics=['sensitivity'], seed=0)
     assert "LeaveOneOut" in repr(cv_model)
     cv_model.fit(X_TEST[:20], Y_TEST[:20])
     assert len(cv_model.fold_results) == 20
@@ -333,14 +333,14 @@ def test_leave_one_out_and_repr():
 def test_group_kfold():
     from sklearn.model_selection import GroupKFold
     groups = np.arange(len(Y_TEST)) % 4
-    cv_model = CVMetrics(LogisticRegression(), cv=GroupKFold(n_splits=4), n_samples=1_000)
+    cv_model = CVMetrics(LogisticRegression(), cv=GroupKFold(n_splits=4), n_samples=1_000, seed=0)
     cv_model.fit(X_TEST, Y_TEST, groups=groups)
     assert len(cv_model.fold_results) == 4
 
 
 def test_list_inputs_and_tuple_metrics():
     cv_model = CVMetrics(LogisticRegression(), cv=KFold(3), n_samples=1_000,
-                         metrics=('sensitivity', 'recall'))
+                         metrics=('sensitivity', 'recall'), seed=0)
     cv_model.fit(X_TEST.tolist(), Y_TEST.tolist())
     assert list(cv_model.get_results()) == ['sensitivity']
 
@@ -365,7 +365,7 @@ def test_single_split_no_warning():
 
     from sklearn.model_selection import ShuffleSplit
     cv_model = CVMetrics(LogisticRegression(), cv=ShuffleSplit(n_splits=1, random_state=0),
-                         n_samples=1_000, metrics=['sensitivity'])
+                         n_samples=1_000, metrics=['sensitivity'], seed=0)
     with warnings.catch_warnings():
         warnings.simplefilter('error')
         cv_model.fit(X_TEST, Y_TEST)
@@ -386,7 +386,7 @@ def test_seed_reproducible():
 
 def test_aliases_in_results():
     cv_model = CVMetrics(LogisticRegression(), cv=KFold(3), n_samples=1_000,
-                         metrics=['sensitivity'])
+                         metrics=['sensitivity'], seed=0)
     cv_model.fit(X_TEST, Y_TEST)
     assert cv_model.get_results()['recall'] is cv_model.get_results()['sensitivity']
     assert 'tpr' in cv_model.get_fold_results(0)['metrics']
@@ -396,12 +396,12 @@ def test_n_samples_limit(monkeypatch):
     from mcmetrics import constants
     monkeypatch.setattr(constants, 'SAMPLE_THRESHOLD', 10_000)
     with pytest.raises(ValueError, match="n_samples"):
-        CVMetrics(LogisticRegression(), n_samples=20_000)
+        CVMetrics(LogisticRegression(), n_samples=20_000, seed=0)
 
 
 
 def test_integer_cv():
-    cv_model = CVMetrics(LogisticRegression(), cv=4, n_samples=1_000, metrics=['sensitivity'])
+    cv_model = CVMetrics(LogisticRegression(), cv=4, n_samples=1_000, metrics=['sensitivity'], seed=0)
     cv_model.fit(X_TEST, Y_TEST)
     assert len(cv_model.fold_results) == 4
     assert "4-fold" in repr(cv_model)

@@ -53,7 +53,7 @@ def basic_model():
 
     cm = np.array([[80, 20], [15, 85]])
     model = MCMetrics(cm=cm, model_name="test_model",
-                      class_names=["Positive", "Negative"])
+                      class_names=["Positive", "Negative"], seed=0)
     model.sample(n=1000)
     model.calculate_metric([
         'sensitivity', 'specificity', 'accuracy', 'precision', 'f1_score'
@@ -67,7 +67,7 @@ def multiclass_model():
     from mcmetrics.core import MCMetrics
 
     cm = np.array([[40, 5, 5], [3, 35, 2], [2, 4, 44]])
-    model = MCMetrics(cm=cm, class_names=["A", "B", "C"])
+    model = MCMetrics(cm=cm, class_names=["A", "B", "C"], seed=0)
     model.sample(n=1000)
     model.calculate_metric(['sensitivity', 'specificity', 'f1_score'])
     return model
@@ -87,7 +87,7 @@ def fitted_cv():
         estimator=LogisticRegression(random_state=42),
         cv=StratifiedKFold(n_splits=3),
         n_samples=1000,
-        metrics=['sensitivity', 'specificity', 'precision']
+        metrics=['sensitivity', 'specificity', 'precision'], seed=0
     )
     cv.fit(features, y)
     return cv
@@ -183,7 +183,7 @@ class TestPlotScreeningCurveErrors:
 
             from mcmetrics.core import MCMetrics
             cm = np.array([[50, 10], [5, 35]])
-            model = MCMetrics(cm=cm)
+            model = MCMetrics(cm=cm, seed=0)
             model.sample(n=1000)
             model.calculate_metric(['sensitivity', 'specificity'])
 
@@ -198,7 +198,7 @@ class TestPlotScreeningCurveErrors:
         from mcmetrics.plotting import plot_screening_curve
 
         cm = np.array([[50, 10], [5, 35]])
-        model = MCMetrics(cm=cm)
+        model = MCMetrics(cm=cm, seed=0)
         model.sample(n=1000)
         model.calculate_metric('specificity')
 
@@ -212,7 +212,7 @@ class TestPlotScreeningCurveErrors:
         from mcmetrics.plotting import plot_screening_curve
 
         cm = np.array([[50, 10], [5, 35]])
-        model = MCMetrics(cm=cm)
+        model = MCMetrics(cm=cm, seed=0)
         model.sample(n=1000)
         model.calculate_metric('sensitivity')
 
@@ -225,7 +225,7 @@ class TestPlotScreeningCurveErrors:
         from mcmetrics.core import MCMetrics
         from mcmetrics.plotting import plot_screening_curve
 
-        model = MCMetrics(cm=np.array([[50, 10], [5, 35]]))
+        model = MCMetrics(cm=np.array([[50, 10], [5, 35]]), seed=0)
         with pytest.raises(ValueError):
             plot_screening_curve(model)
 
@@ -285,7 +285,9 @@ class TestPlotScreeningCurve:
         ax = plot_screening_curve(
             basic_model, show_tangent=False, show_ci=False, show_diagonal=True
         )
-        assert ax is not None
+        labels = ax.get_legend_handles_labels()[1]
+        assert 'Slope 1 (y = x)' in labels
+        assert not any('Tangent' in label or 'joint posterior' in label for label in labels)
         plt.close('all')
 
     def test_custom_figsize(self, basic_model):
@@ -311,12 +313,13 @@ class TestPlotScreeningCurve:
         from mcmetrics.core import MCMetrics
         from mcmetrics.plotting import plot_screening_curve
 
-        model = MCMetrics(cm=np.array([[80, 20], [15, 85]]))
+        model = MCMetrics(cm=np.array([[80, 20], [15, 85]]), seed=0)
         model.sample(n=1000)
         model.calculate_metric(['recall', 'tnr'])
 
         ax = plot_screening_curve(model)
-        assert ax is not None
+        assert ax.get_ylabel().endswith('(PPV, Class 0)')
+        assert any(line.get_label() == 'PPV | Prevalence' for line in ax.lines)
         plt.close('all')
 
 
@@ -384,7 +387,7 @@ class TestPlotPosterior:
         ax = plot_posterior(
             basic_model, 'sensitivity', show_ci=False, show_mean=False
         )
-        assert ax is not None
+        assert ax.get_legend() is None and not ax.lines
         plt.close('all')
 
     def test_custom_bins_and_color(self, basic_model):
@@ -394,7 +397,9 @@ class TestPlotPosterior:
         ax = plot_posterior(
             basic_model, 'sensitivity', bins=100, color='coral'
         )
-        assert ax is not None
+        from matplotlib.colors import to_rgb
+        assert len(ax.containers[0]) == 100
+        assert ax.containers[0][0].get_facecolor()[:3] == pytest.approx(to_rgb('coral'))
         plt.close('all')
 
     def test_missing_metric_raises(self, basic_model):
@@ -412,7 +417,7 @@ class TestPlotPosterior:
         from mcmetrics.plotting import plot_posterior
 
         cm = np.array([[80, 20], [15, 85]])
-        model = MCMetrics(cm=cm)
+        model = MCMetrics(cm=cm, seed=0)
         model.sample(
             n=1000,
             metrics=['sensitivity'],
@@ -446,7 +451,9 @@ class TestPlotMetricComparison:
         fig = plot_metric_comparison(
             basic_model, ['sensitivity', 'specificity', 'f1_score']
         )
-        assert hasattr(fig, 'savefig')
+        assert [ax.get_xlabel() for ax in fig.axes] == [
+            'Sensitivity (Positive)', 'Specificity (Positive)', 'F1 Score (Positive)'
+        ]
         # Should have 3 subplots (1 row, 3 cols)
         assert len(fig.axes) == 3
         plt.close('all')
@@ -458,8 +465,8 @@ class TestPlotMetricComparison:
 
         cm1 = np.array([[80, 20], [15, 85]])
         cm2 = np.array([[60, 40], [30, 70]])
-        m1 = MCMetrics(cm=cm1, model_name="Good")
-        m2 = MCMetrics(cm=cm2, model_name="Poor")
+        m1 = MCMetrics(cm=cm1, model_name="Good", seed=0)
+        m2 = MCMetrics(cm=cm2, model_name="Poor", seed=0)
         for m in [m1, m2]:
             m.sample(n=1000)
             m.calculate_metric('f1_score')
@@ -475,8 +482,8 @@ class TestPlotMetricComparison:
 
         cm1 = np.array([[80, 20], [15, 85]])
         cm2 = np.array([[60, 40], [30, 70]])
-        m1 = MCMetrics(cm=cm1, model_name="A")
-        m2 = MCMetrics(cm=cm2, model_name="B")
+        m1 = MCMetrics(cm=cm1, model_name="A", seed=0)
+        m2 = MCMetrics(cm=cm2, model_name="B", seed=0)
         for m in [m1, m2]:
             m.sample(n=1000)
             m.calculate_metric(['sensitivity', 'precision'])
@@ -526,7 +533,7 @@ class TestPlotMetricComparison:
         fig = plot_metric_comparison(
             basic_model, ['sensitivity'], class_name="Negative"
         )
-        assert fig is not None
+        assert fig.axes[0].get_xlabel() == 'Sensitivity (Negative)'
         plt.close('all')
 
     def test_streaming_raises(self):
@@ -534,7 +541,7 @@ class TestPlotMetricComparison:
         from mcmetrics.core import MCMetrics
         from mcmetrics.plotting import plot_metric_comparison
 
-        model = MCMetrics(cm=np.array([[80, 20], [15, 85]]))
+        model = MCMetrics(cm=np.array([[80, 20], [15, 85]]), seed=0)
         model.sample(
             n=1000,
             metrics=['sensitivity'],
@@ -558,7 +565,8 @@ class TestPlotCVFolds:
         from mcmetrics.plotting import plot_cv_folds
 
         fig = plot_cv_folds(fitted_cv)
-        assert hasattr(fig, 'savefig')
+        assert len(fig.axes) == min(3, len(fitted_cv.metrics))
+        assert all(ax.get_ylabel() for ax in fig.axes)
         plt.close('all')
 
     def test_default_metrics(self, fitted_cv):
@@ -613,7 +621,7 @@ class TestPlotCVFolds:
         from mcmetrics import CVMetrics
         from mcmetrics.plotting import plot_cv_folds
 
-        cv = CVMetrics(estimator=LogisticRegression())
+        cv = CVMetrics(estimator=LogisticRegression(), seed=0)
 
         with pytest.raises(RuntimeError, match="fitted"):
             plot_cv_folds(cv)
@@ -668,7 +676,9 @@ class TestPlotROCCurve:
         ax = plot_roc_curve(
             basic_model, show_ci=False, show_diagonal=False
         )
-        assert ax is not None
+        from matplotlib.patches import Ellipse
+        assert not any(isinstance(patch, Ellipse) for patch in ax.patches)
+        assert 'Random classifier' not in ax.get_legend_handles_labels()[1]
         plt.close('all')
 
     def test_n_samples_cap(self, basic_model):
@@ -676,7 +686,7 @@ class TestPlotROCCurve:
         from mcmetrics.plotting import plot_roc_curve
 
         ax = plot_roc_curve(basic_model, n_samples=100)
-        assert ax is not None
+        assert len(ax.collections[0].get_offsets()) == 100
         plt.close('all')
 
     def test_class_name_param(self, basic_model):
@@ -702,7 +712,7 @@ class TestPlotROCCurve:
         from mcmetrics.core import MCMetrics
         from mcmetrics.plotting import plot_roc_curve
 
-        model = MCMetrics(cm=np.array([[80, 20], [15, 85]]))
+        model = MCMetrics(cm=np.array([[80, 20], [15, 85]]), seed=0)
         model.sample(
             n=1000,
             metrics=['sensitivity', 'specificity'],
@@ -719,7 +729,7 @@ class TestPlotROCCurve:
         from mcmetrics.core import MCMetrics
         from mcmetrics.plotting import plot_roc_curve
 
-        model = MCMetrics(cm=np.array([[80, 20], [15, 85]]))
+        model = MCMetrics(cm=np.array([[80, 20], [15, 85]]), seed=0)
         model.sample(n=1000)
         model.calculate_metric('sensitivity')
 
@@ -776,7 +786,7 @@ class TestPlotCIWidth:
 
         ci_range = np.array([0.80, 0.90, 0.95, 0.99])
         ax = plot_ci_width(basic_model, 'sensitivity', ci_range=ci_range)
-        assert ax is not None
+        assert list(ax.lines[0].get_xdata()) == pytest.approx([80, 90, 95, 99])
         plt.close('all')
 
     def test_class_name_param(self, basic_model):
@@ -802,7 +812,7 @@ class TestPlotCIWidth:
         from mcmetrics.core import MCMetrics
         from mcmetrics.plotting import plot_ci_width
 
-        model = MCMetrics(cm=np.array([[80, 20], [15, 85]]))
+        model = MCMetrics(cm=np.array([[80, 20], [15, 85]]), seed=0)
         model.sample(
             n=1000,
             metrics=['sensitivity'],
@@ -884,7 +894,7 @@ class TestScreeningCurveJointPosterior:
         from mcmetrics.core import MCMetrics
         from mcmetrics.plotting import plot_screening_curve
 
-        model = MCMetrics(cm=np.array([[80, 20], [15, 85]]))
+        model = MCMetrics(cm=np.array([[80, 20], [15, 85]]), seed=0)
         model.sample(
             n=1000,
             metrics=['sensitivity', 'specificity'],
@@ -915,7 +925,7 @@ class TestScreeningCurveJointPosterior:
         from mcmetrics.plotting import plot_screening_curve
 
         ax = plot_screening_curve(basic_model, n_posterior_samples=100)
-        assert ax is not None
+        assert any('phi_e' in text.get_text() for text in ax.texts)
         plt.close('all')
 
 
@@ -944,7 +954,7 @@ class TestROCCurveJointPosterior:
         from mcmetrics.plotting import plot_roc_curve
 
         ax = plot_roc_curve(basic_model, ci=0.90)
-        assert ax is not None
+        assert '90% CI (joint posterior)' in ax.get_legend_handles_labels()[1]
         plt.close('all')
 
     def test_no_rectangle_patches(self, basic_model):

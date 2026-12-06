@@ -25,7 +25,7 @@ def test_mcmetrics_import():
 
 def test_mcmetrics_class_instance():
     """Test if an instance of MCMetrics can be created."""
-    obj = MCMetrics(cm=FAUX_DATA, model_name=FAUX_MODEL_NAME)
+    obj = MCMetrics(cm=FAUX_DATA, model_name=FAUX_MODEL_NAME, seed=0)
     assert isinstance(obj, MCMetrics), "Should create an instance of MCMetrics"
 
 
@@ -35,7 +35,7 @@ def test_mcmetrics_initialization():
         model_name=FAUX_MODEL_NAME,
         cm=FAUX_DATA,
         class_names=FAUX_CLASS_NAMES,
-        prior=FAUX_PRIOR
+        prior=FAUX_PRIOR, seed=0
     )
     assert obj.model_name == FAUX_MODEL_NAME, "Model name should match"
     assert np.array_equal(obj.confusion_matrix, FAUX_DATA), "Data should match"
@@ -47,7 +47,7 @@ def test_mcmetrics_initialization_with_y_true_y_pred():
     y_true = np.array([0, 0, 1, 1])
     y_pred = np.array([0, 1, 0, 1])
 
-    obj = MCMetrics(y_true=y_true, y_pred=y_pred)
+    obj = MCMetrics(y_true=y_true, y_pred=y_pred, seed=0)
     assert obj.confusion_matrix is not None, "Confusion matrix should be created"
     assert obj.confusion_matrix.shape == (2, 2), "Should be 2x2 matrix"
 
@@ -58,7 +58,7 @@ def test_mcmetrics_sample():
         model_name=FAUX_MODEL_NAME,
         cm=FAUX_DATA,
         class_names=FAUX_CLASS_NAMES,
-        prior=FAUX_PRIOR
+        prior=FAUX_PRIOR, seed=0
     )
     obj.sample(n=N_SAMPLES)
 
@@ -73,7 +73,7 @@ def test_mcmetrics_calculate_metric():
         model_name=FAUX_MODEL_NAME,
         cm=FAUX_DATA,
         class_names=FAUX_CLASS_NAMES,
-        prior=FAUX_PRIOR
+        prior=FAUX_PRIOR, seed=0
     )
     obj.sample(n=100_000)
     obj.calculate_metric(metric='sensitivity')
@@ -98,7 +98,7 @@ def test_mcmetrics_mean_close_to_analytical():
         model_name=FAUX_MODEL_NAME,
         cm=FAUX_DATA,
         class_names=FAUX_CLASS_NAMES,
-        prior=FAUX_PRIOR
+        prior=FAUX_PRIOR, seed=0
     )
     obj.sample(n=100_000)
     obj.calculate_metric(metric='sensitivity')
@@ -122,7 +122,7 @@ def test_mcmetrics_mean_close_to_analytical():
 
 def test_mcmetrics_multiple_metrics():
     """Test calculating multiple metrics at once."""
-    obj = MCMetrics(cm=FAUX_DATA)
+    obj = MCMetrics(cm=FAUX_DATA, seed=0)
     obj.sample(n=10_000)
     obj.calculate_metric(['sensitivity', 'specificity', 'precision'])
 
@@ -135,7 +135,7 @@ def test_mcmetrics_multiple_metrics():
 
 def test_mcmetrics_method_chaining():
     """Test method chaining support."""
-    obj = MCMetrics(cm=FAUX_DATA)
+    obj = MCMetrics(cm=FAUX_DATA, seed=0)
 
     # Chain methods
     result = (obj
@@ -150,7 +150,7 @@ def test_mcmetrics_method_chaining():
 
 def test_mcmetrics_get_summary():
     """Test get_summary method."""
-    obj = MCMetrics(cm=FAUX_DATA, class_names=FAUX_CLASS_NAMES)
+    obj = MCMetrics(cm=FAUX_DATA, class_names=FAUX_CLASS_NAMES, seed=0)
     obj.sample(n=10_000)
     obj.calculate_metric('sensitivity')
 
@@ -175,7 +175,7 @@ def test_mcmetrics_context_manager():
 
 def test_mcmetrics_repr():
     """Test string representation."""
-    obj = MCMetrics(cm=FAUX_DATA, model_name="test")
+    obj = MCMetrics(cm=FAUX_DATA, model_name="test", seed=0)
     repr_str = repr(obj)
 
     assert "MCMetrics" in repr_str, "Repr should contain class name"
@@ -190,7 +190,7 @@ def test_mcmetrics_repr():
 
 def test_mcmetrics_properties():
     """Test convenience properties."""
-    obj = MCMetrics(cm=FAUX_DATA)
+    obj = MCMetrics(cm=FAUX_DATA, seed=0)
 
     assert obj.n_samples == 0, "Should start with 0 samples"
     assert obj.n_classes == 2, "Should have 2 classes"
@@ -204,7 +204,7 @@ def test_mcmetrics_properties():
 
 def test_mcmetrics_invalid_metric():
     """Test that invalid metric raises error."""
-    obj = MCMetrics(cm=FAUX_DATA)
+    obj = MCMetrics(cm=FAUX_DATA, seed=0)
     obj.sample(n=1_000)
 
     with pytest.raises(ValueError, match="Unknown metric"):
@@ -213,7 +213,7 @@ def test_mcmetrics_invalid_metric():
 
 def test_mcmetrics_calculate_before_sample():
     """Test that calculating before sampling raises error."""
-    obj = MCMetrics(cm=FAUX_DATA)
+    obj = MCMetrics(cm=FAUX_DATA, seed=0)
 
     with pytest.raises(RuntimeError, match="Samples must be generated first"):
         obj.calculate_metric('sensitivity')
@@ -221,7 +221,7 @@ def test_mcmetrics_calculate_before_sample():
 
 def test_mcmetrics_get_results_before_calculate():
     """Test that getting results before calculating raises error."""
-    obj = MCMetrics(cm=FAUX_DATA)
+    obj = MCMetrics(cm=FAUX_DATA, seed=0)
     obj.sample(n=1_000)
 
     with pytest.raises(ValueError, match="has not been calculated"):
@@ -231,12 +231,12 @@ def test_mcmetrics_get_results_before_calculate():
 def test_mcmetrics_invalid_cm():
     """Test that invalid confusion matrix raises error."""
     with pytest.raises(ValueError):
-        MCMetrics(cm=np.array([[1, 2, 3], [4, 5, 6]]))  # Not square
+        MCMetrics(cm=np.array([[1, 2, 3], [4, 5, 6]]), seed=0)  # Not square
 
 
 def test_mcmetrics_save_load(tmp_path):
     """Test save and load functionality."""
-    obj = MCMetrics(cm=FAUX_DATA, model_name="test")
+    obj = MCMetrics(cm=FAUX_DATA, model_name="test", seed=0)
     obj.sample(n=5_000)
     obj.calculate_metric('sensitivity')
 
@@ -254,7 +254,7 @@ def test_mcmetrics_save_load(tmp_path):
 
 def test_mcmetrics_ci_custom_bounds():
     """Test custom credible interval bounds."""
-    obj = MCMetrics(cm=FAUX_DATA)
+    obj = MCMetrics(cm=FAUX_DATA, seed=0)
     obj.sample(n=10_000)
     obj.calculate_metric('sensitivity', ci=0.90)
 
@@ -268,7 +268,7 @@ def test_mcmetrics_ci_custom_bounds():
 
 def test_mcmetrics_streaming_mode():
     """Test streaming mode for large sample sizes with value checks."""
-    obj = MCMetrics(cm=FAUX_DATA, class_names=FAUX_CLASS_NAMES)
+    obj = MCMetrics(cm=FAUX_DATA, class_names=FAUX_CLASS_NAMES, seed=0)
 
     # Use moderate N for faster test while still triggering streaming
     obj.sample(n=20_000_000, metrics=['sensitivity', 'specificity'])
@@ -306,7 +306,7 @@ def test_mcmetrics_streaming_mode():
 
 def test_mcmetrics_streaming_mode_without_metrics():
     """Test that streaming mode without metrics raises error."""
-    obj = MCMetrics(cm=FAUX_DATA)
+    obj = MCMetrics(cm=FAUX_DATA, seed=0)
 
     with pytest.raises(ValueError, match="metrics must be specified a priori"):
         obj.sample(n=20_000_000)  # No metrics specified
@@ -318,14 +318,14 @@ def test_mcmetrics_streaming_mode_without_metrics():
 
 def test_get_results_before_sample():
     """Test get_results() without calling sample() first."""
-    obj = MCMetrics(cm=FAUX_DATA)
+    obj = MCMetrics(cm=FAUX_DATA, seed=0)
     with pytest.raises(RuntimeError, match="No metrics calculated"):
         obj.get_results()
 
 
 def test_get_summary_all_classes():
     """Test get_summary() without class_name returns all classes dict."""
-    obj = MCMetrics(cm=FAUX_DATA, class_names=FAUX_CLASS_NAMES)
+    obj = MCMetrics(cm=FAUX_DATA, class_names=FAUX_CLASS_NAMES, seed=0)
     obj.sample(n=1_000)
     obj.calculate_metric('sensitivity')
 
@@ -336,7 +336,7 @@ def test_get_summary_all_classes():
 
 def test_get_summary_invalid_class():
     """Test get_summary() with invalid class name."""
-    obj = MCMetrics(cm=FAUX_DATA, class_names=FAUX_CLASS_NAMES)
+    obj = MCMetrics(cm=FAUX_DATA, class_names=FAUX_CLASS_NAMES, seed=0)
     obj.sample(n=1_000)
     obj.calculate_metric('sensitivity')
 
@@ -346,7 +346,7 @@ def test_get_summary_invalid_class():
 
 def test_resample():
     """Test calling sample() twice with resample=True."""
-    obj = MCMetrics(cm=FAUX_DATA)
+    obj = MCMetrics(cm=FAUX_DATA, seed=0)
     obj.sample(n=1_000)
     obj.calculate_metric('sensitivity')
     results_1 = obj.get_results('sensitivity')['sensitivity']['Class 0']['mean']
@@ -363,12 +363,12 @@ def test_resample():
 def test_init_missing_y_pred():
     """Test MCMetrics(y_true=...) without y_pred."""
     with pytest.raises(ValueError, match="must be provided"):
-        MCMetrics(y_true=np.array([0, 1]))
+        MCMetrics(y_true=np.array([0, 1]), seed=0)
 
 
 def test_streaming_metric_restriction():
     """Test streaming with restricted metrics."""
-    obj = MCMetrics(cm=FAUX_DATA)
+    obj = MCMetrics(cm=FAUX_DATA, seed=0)
     obj.sample(
         n=20_000_000,
         metrics=['sensitivity'],
@@ -381,7 +381,7 @@ def test_streaming_metric_restriction():
 
 def test_streaming_alias_resolution():
     """Test that alias 'recall' resolves to 'sensitivity' in streaming."""
-    obj = MCMetrics(cm=FAUX_DATA, class_names=FAUX_CLASS_NAMES)
+    obj = MCMetrics(cm=FAUX_DATA, class_names=FAUX_CLASS_NAMES, seed=0)
     obj.sample(
         n=20_000_000,
         metrics=['sensitivity'],
@@ -406,7 +406,7 @@ def test_mcmetrics_multiclass():
         [2, 3, 45]
     ])
 
-    obj = MCMetrics(cm=cm_3x3, class_names=['A', 'B', 'C'])
+    obj = MCMetrics(cm=cm_3x3, class_names=['A', 'B', 'C'], seed=0)
     obj.sample(n=5_000)
     obj.calculate_metric(['sensitivity', 'specificity', 'precision'])
 
@@ -437,12 +437,12 @@ class TestLabels:
 
     def test_missing_label_named_correctly(self):
         """Labels {0, 2}: the second class is 'Class 2', not 'Class 1'."""
-        m = MCMetrics(y_true=[0, 0, 2, 2, 2], y_pred=[0, 2, 2, 2, 2])
+        m = MCMetrics(y_true=[0, 0, 2, 2, 2], y_pred=[0, 2, 2, 2, 2], seed=0)
         assert m.class_names == ['Class 0', 'Class 2']
         assert m.labels == [0, 2]
 
     def test_labels_add_missing_class(self):
-        m = MCMetrics(y_true=[0, 0, 2, 2, 2], y_pred=[0, 2, 2, 2, 2], labels=[0, 1, 2])
+        m = MCMetrics(y_true=[0, 0, 2, 2, 2], y_pred=[0, 2, 2, 2, 2], labels=[0, 1, 2], seed=0)
         assert m.confusion_matrix.shape == (3, 3)
         np.testing.assert_array_equal(m.confusion_matrix[1], 0)
         np.testing.assert_array_equal(m.confusion_matrix[:, 1], 0)
@@ -450,38 +450,38 @@ class TestLabels:
 
     def test_labels_must_cover_data(self):
         with pytest.raises(ValueError, match="labels must list every class"):
-            MCMetrics(y_true=[0, 1, 2], y_pred=[0, 1, 1], labels=[0, 1])
+            MCMetrics(y_true=[0, 1, 2], y_pred=[0, 1, 1], labels=[0, 1], seed=0)
 
     def test_labels_count_must_match_cm(self):
         with pytest.raises(ValueError, match="labels has 3 entries"):
-            MCMetrics(cm=FAUX_DATA, labels=[0, 1, 2])
+            MCMetrics(cm=FAUX_DATA, labels=[0, 1, 2], seed=0)
 
     def test_class_names_count_mismatch_hint(self):
         with pytest.raises(ValueError, match="pass labels"):
-            MCMetrics(y_true=[0, 0, 2], y_pred=[0, 2, 2], class_names=['a', 'b', 'c'])
+            MCMetrics(y_true=[0, 0, 2], y_pred=[0, 2, 2], class_names=['a', 'b', 'c'], seed=0)
 
     def test_class_names_with_labels(self):
         m = MCMetrics(y_true=[0, 2], y_pred=[0, 2], labels=[0, 1, 2],
-                      class_names=['a', 'b', 'c'])
+                      class_names=['a', 'b', 'c'], seed=0)
         assert m.class_names == ['a', 'b', 'c']
 
     def test_single_class_needs_labels(self):
         with pytest.raises(ValueError, match="labels"):
-            MCMetrics(y_true=[1, 1, 1], y_pred=[1, 1, 1])
-        m = MCMetrics(y_true=[1, 1, 1], y_pred=[1, 1, 1], labels=[0, 1])
+            MCMetrics(y_true=[1, 1, 1], y_pred=[1, 1, 1], seed=0)
+        m = MCMetrics(y_true=[1, 1, 1], y_pred=[1, 1, 1], labels=[0, 1], seed=0)
         assert m.confusion_matrix.shape == (2, 2)
 
     def test_string_labels(self):
-        m = MCMetrics(y_true=['spam', 'ham', 'spam'], y_pred=['spam', 'spam', 'spam'])
+        m = MCMetrics(y_true=['spam', 'ham', 'spam'], y_pred=['spam', 'spam', 'spam'], seed=0)
         assert m.class_names == ['ham', 'spam']
 
     def test_cm_and_predictions_conflict(self):
         with pytest.raises(ValueError, match="not both"):
-            MCMetrics(cm=FAUX_DATA, y_true=[0, 1], y_pred=[0, 1])
+            MCMetrics(cm=FAUX_DATA, y_true=[0, 1], y_pred=[0, 1], seed=0)
 
     def test_duplicate_class_names(self):
         with pytest.raises(ValueError, match="unique"):
-            MCMetrics(cm=FAUX_DATA, class_names=['a', 'a'])
+            MCMetrics(cm=FAUX_DATA, class_names=['a', 'a'], seed=0)
 
 
 # =========================================================================
@@ -534,7 +534,7 @@ class TestSeed:
 class TestRepeatedSampling:
 
     def test_append_adds_samples_and_recalculates(self):
-        m = MCMetrics(cm=FAUX_DATA).sample(n=1_000).calculate_metric('sensitivity')
+        m = MCMetrics(cm=FAUX_DATA, seed=0).sample(n=1_000).calculate_metric('sensitivity')
         m.sample(n=1_000)
         assert m.n_samples == 2_000
         assert len(m.get_results()['sensitivity']['Class 0']['samples']) == 2_000
@@ -547,13 +547,13 @@ class TestRepeatedSampling:
         assert stats['ci_lower'] == pytest.approx(np.quantile(stats['samples'], 0.1))
 
     def test_append_conflicting_mode_raises(self):
-        m = MCMetrics(cm=FAUX_DATA).sample(n=1_000)
+        m = MCMetrics(cm=FAUX_DATA, seed=0).sample(n=1_000)
         with pytest.raises(ValueError, match="resample=True"):
             m.sample(n=1_000, metrics=['sensitivity'], storage_mode='streaming')
         assert m.n_samples == 1_000
 
     def test_streaming_append_untracked_metric_raises(self):
-        m = MCMetrics(cm=FAUX_DATA)
+        m = MCMetrics(cm=FAUX_DATA, seed=0)
         m.sample(n=1_000, metrics=['sensitivity'], storage_mode='streaming')
         with pytest.raises(ValueError, match="resample=True"):
             m.sample(n=1_000, metrics=['precision'])
@@ -561,14 +561,14 @@ class TestRepeatedSampling:
         assert m.n_samples == 2_000
 
     def test_resample_switches_mode(self):
-        m = MCMetrics(cm=FAUX_DATA).sample(n=1_000).calculate_metric('sensitivity')
+        m = MCMetrics(cm=FAUX_DATA, seed=0).sample(n=1_000).calculate_metric('sensitivity')
         m.sample(n=1_000, metrics=['sensitivity'], storage_mode='streaming', resample=True)
         assert m.is_streaming
         assert m.n_samples == 1_000
         assert list(m.get_results()) == []
 
     def test_n_threads_used_per_call(self):
-        m = MCMetrics(cm=FAUX_DATA)
+        m = MCMetrics(cm=FAUX_DATA, seed=0)
         m.sample(n=100_000, n_threads=1)
         assert m.sampler.n_threads == 1
         m.sample(n=100_000, n_threads=2)
@@ -577,19 +577,19 @@ class TestRepeatedSampling:
     def test_auto_mode_streams_above_threshold(self, monkeypatch):
         from mcmetrics import constants
         monkeypatch.setattr(constants, 'SAMPLE_THRESHOLD', 10_000)
-        m = MCMetrics(cm=FAUX_DATA).sample(n=20_000, metrics=['sensitivity'])
+        m = MCMetrics(cm=FAUX_DATA, seed=0).sample(n=20_000, metrics=['sensitivity'])
         assert m.is_streaming
 
     def test_float_n_accepted(self):
-        assert MCMetrics(cm=FAUX_DATA).sample(n=1e4).n_samples == 10_000
+        assert MCMetrics(cm=FAUX_DATA, seed=0).sample(n=1e4).n_samples == 10_000
 
     def test_disk_mode_removed(self):
         with pytest.raises(ValueError, match="removed"):
-            MCMetrics(cm=FAUX_DATA).sample(n=1_000, storage_mode='disk')
+            MCMetrics(cm=FAUX_DATA, seed=0).sample(n=1_000, storage_mode='disk')
 
     def test_streaming_error_message_for_explicit_mode(self):
         with pytest.raises(ValueError, match="metrics must be specified") as err:
-            MCMetrics(cm=FAUX_DATA).sample(n=1_000, storage_mode='streaming')
+            MCMetrics(cm=FAUX_DATA, seed=0).sample(n=1_000, storage_mode='streaming')
         assert '10,000,000' not in str(err.value)
 
 
@@ -643,7 +643,7 @@ class TestAliasResults:
 
     @pytest.mark.parametrize("mode", ['memory', 'streaming'])
     def test_recall_and_sensitivity(self, mode):
-        m = MCMetrics(cm=FAUX_DATA)
+        m = MCMetrics(cm=FAUX_DATA, seed=0)
         m.sample(n=5_000, metrics=['recall', 'tnr'], storage_mode=mode)
         m.calculate_metric(['recall', 'true_negative_rate'])
         results = m.get_results()
@@ -657,7 +657,7 @@ class TestAliasResults:
         assert m.get_summary('tpr', 'Class 0') is results['sensitivity']['Class 0']
 
     def test_calculate_both_names_once(self):
-        m = MCMetrics(cm=FAUX_DATA).sample(n=1_000)
+        m = MCMetrics(cm=FAUX_DATA, seed=0).sample(n=1_000)
         m.calculate_metric(['recall', 'sensitivity'])
         assert list(m.get_results()) == ['sensitivity']
 
@@ -672,14 +672,14 @@ class TestMemoryWarning:
         from mcmetrics import constants
         monkeypatch.setattr(constants, 'MEMORY_WARNING_BYTES', 1_000_000)
         with pytest.warns(UserWarning, match="streaming"):
-            MCMetrics(cm=FAUX_DATA).sample(n=10_000)
+            MCMetrics(cm=FAUX_DATA, seed=0).sample(n=10_000)
 
     def test_counts_appended_samples(self, monkeypatch):
         import warnings
 
         from mcmetrics import constants
         monkeypatch.setattr(constants, 'MEMORY_WARNING_BYTES', 3_000_000)
-        m = MCMetrics(cm=FAUX_DATA)
+        m = MCMetrics(cm=FAUX_DATA, seed=0)
         with warnings.catch_warnings():
             warnings.simplefilter('error')
             m.sample(n=5_000)
@@ -692,13 +692,13 @@ class TestMemoryWarning:
         from mcmetrics import constants
         with warnings.catch_warnings():
             warnings.simplefilter('error')
-            MCMetrics(cm=FAUX_DATA).sample(n=10_000)
+            MCMetrics(cm=FAUX_DATA, seed=0).sample(n=10_000)
             monkeypatch.setattr(constants, 'MEMORY_WARNING_BYTES', 1)
-            MCMetrics(cm=FAUX_DATA).sample(n=10_000, metrics=['sensitivity'],
+            MCMetrics(cm=FAUX_DATA, seed=0).sample(n=10_000, metrics=['sensitivity'],
                                            storage_mode='streaming')
 
     def test_close_releases_samples(self):
-        m = MCMetrics(cm=FAUX_DATA).sample(n=1_000).calculate_metric('sensitivity')
+        m = MCMetrics(cm=FAUX_DATA, seed=0).sample(n=1_000).calculate_metric('sensitivity')
         m.close()
         assert m.n_samples == 0
         assert m.storage is None
@@ -714,28 +714,28 @@ class TestMemoryWarning:
 class TestIntervalsAndEdgeCases:
 
     def test_inverted_interval_rejected(self):
-        m = MCMetrics(cm=FAUX_DATA).sample(n=1_000)
+        m = MCMetrics(cm=FAUX_DATA, seed=0).sample(n=1_000)
         with pytest.raises(ValueError, match="cil < 0.5"):
             m.calculate_metric('sensitivity', cil=0.9)
 
     def test_one_sided_interval(self):
-        m = MCMetrics(cm=FAUX_DATA).sample(n=5_000)
+        m = MCMetrics(cm=FAUX_DATA, seed=0).sample(n=5_000)
         m.calculate_metric('sensitivity', cil=0.05, ciu=1.0)
         stats = m.get_results()['sensitivity']['Class 0']
         assert stats['ci_upper'] == stats['samples'].max()
         assert stats['ci_lower'] == pytest.approx(np.quantile(stats['samples'], 0.05))
 
     def test_numpy_scalar_prior(self):
-        MCMetrics(cm=FAUX_DATA, prior=np.int64(2))
-        MCMetrics(cm=FAUX_DATA, prior=np.float32(0.5))
+        MCMetrics(cm=FAUX_DATA, prior=np.int64(2), seed=0)
+        MCMetrics(cm=FAUX_DATA, prior=np.float32(0.5), seed=0)
 
     def test_nan_prior_and_matrix_rejected(self):
         with pytest.raises(ValueError):
-            MCMetrics(cm=FAUX_DATA, prior=float('nan'))
+            MCMetrics(cm=FAUX_DATA, prior=float('nan'), seed=0)
         with pytest.raises(ValueError):
-            MCMetrics(cm=np.array([[np.nan, 1], [1, 5]]))
+            MCMetrics(cm=np.array([[np.nan, 1], [1, 5]]), seed=0)
         with pytest.raises(ValueError):
-            MCMetrics(cm=np.array([[10]]))
+            MCMetrics(cm=np.array([[10]]), seed=0)
 
     @pytest.mark.parametrize("mode", ['memory', 'streaming'])
     def test_small_prior_likelihood_ratio(self, mode):
@@ -799,7 +799,7 @@ class TestHeavyTailsAndFailures:
 
     def test_empty_predictions(self):
         with pytest.raises(ValueError, match="empty"):
-            MCMetrics(y_true=[], y_pred=[])
+            MCMetrics(y_true=[], y_pred=[], seed=0)
 
 
 # ---------------------------------------------------------------------------
@@ -825,36 +825,36 @@ def test_tiny_prior_on_empty_row_is_not_biased():
 ])
 def test_non_numeric_confusion_matrix_is_rejected(bad_cm):
     with pytest.raises(TypeError, match="must contain numbers"):
-        MCMetrics(cm=bad_cm)
+        MCMetrics(cm=bad_cm, seed=0)
 
 
 def test_fractional_counts_are_accepted():
-    model = MCMetrics(cm=[[4.5, 0.5], [1.25, 3.75]])
+    model = MCMetrics(cm=[[4.5, 0.5], [1.25, 3.75]], seed=0)
     assert model.confusion_matrix[0, 0] == 4.5
 
 
 def test_matrix_passed_as_model_name_gets_a_clear_error():
     with pytest.raises(TypeError, match="Pass the confusion matrix by keyword"):
-        MCMetrics(np.array([[5, 1], [2, 8]]))
+        MCMetrics(np.array([[5, 1], [2, 8]]), seed=0)
 
 
 def test_prior_validation():
     cm = [[5, 1], [2, 8]]
-    assert MCMetrics(cm=cm, prior=np.array(0.5)).prior[0, 0] == 0.5   # 0-d array
+    assert MCMetrics(cm=cm, prior=np.array(0.5), seed=0).prior[0, 0] == 0.5   # 0-d array
     with pytest.raises(TypeError, match="must contain numbers"):
-        MCMetrics(cm=cm, prior=np.array([[True, True], [True, True]]))
+        MCMetrics(cm=cm, prior=np.array([[True, True], [True, True]]), seed=0)
     with pytest.raises(ValueError, match="array of shape"):
-        MCMetrics(cm=cm, prior=[[1, 1], [1]])
+        MCMetrics(cm=cm, prior=[[1, 1], [1]], seed=0)
 
 
 def test_labels_keep_their_types():
-    model = MCMetrics(cm=[[5, 1], [2, 8]], labels=[1, "a"])
+    model = MCMetrics(cm=[[5, 1], [2, 8]], labels=[1, "a"], seed=0)
     assert model.class_names == ["Class 1", "a"]
 
 
 def test_labels_from_pandas():
     pd = pytest.importorskip("pandas")
-    model = MCMetrics(y_true=[0, 1, 1, 2], y_pred=[0, 1, 2, 2], labels=pd.Index([0, 1, 2]))
+    model = MCMetrics(y_true=[0, 1, 1, 2], y_pred=[0, 1, 2, 2], labels=pd.Index([0, 1, 2]), seed=0)
     assert model.class_names == ["Class 0", "Class 1", "Class 2"]
 
 
@@ -935,7 +935,7 @@ def test_warning_covers_the_peak_while_adding_samples(monkeypatch):
         m.sample(n=20_000, metrics=["sensitivity"])
     with warnings.catch_warnings():
         warnings.simplefilter("error")
-        MCMetrics(cm=FAUX_DATA).sample(n=40_000, metrics=["sensitivity"])
+        MCMetrics(cm=FAUX_DATA, seed=0).sample(n=40_000, metrics=["sensitivity"])
 
 
 def test_error_in_a_chunk_cancels_the_queued_chunks(monkeypatch):
