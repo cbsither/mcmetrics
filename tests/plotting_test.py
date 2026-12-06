@@ -1086,6 +1086,13 @@ class TestHeavyTailPlots:
                        n_samples=50_000, metrics=['dor'], seed=0).fit(features, labels)
         fig = plot_cv_folds(cv)
         fig.canvas.draw()
+        ax = fig.axes[0]
+        stats = cv.get_fold_results(0)['metrics']['diagnostic_odds_ratio']['Class 0']
+        # The first bar is fold 0's interval, wherever its mean lies.
+        bar = next(c for c in ax.collections if hasattr(c, 'get_segments')).get_segments()[0]
+        assert bar[0][1] == pytest.approx(stats['ci_lower'])
+        assert bar[1][1] == pytest.approx(min(stats['ci_upper'], ax.get_ylim()[1]))
+        assert ax.get_yscale() == 'log'
         plt.close('all')
 
     def test_wide_ratio_uses_log_axis(self):
@@ -1098,3 +1105,98 @@ class TestHeavyTailPlots:
         assert plot_posterior(model, 'plr').get_xscale() == 'log'
         assert plot_posterior(model, 'sensitivity').get_xscale() == 'linear'
         plt.close('all')
+
+
+class TestAuditPlotFixes:
+    """Plotting fixes from the second audit."""
+
+    @staticmethod
+    def _model(cm=((45, 5), (3, 47)), prior=1, names=("neg", "pos"), n=20_000):
+        from mcmetrics.core import MCMetrics
+        return MCMetrics(cm=np.array(cm), prior=prior, class_names=list(names), seed=0).sample(n=n)
+
+    def test_heavy_tailed_ratio_renders_and_reports_draws_off_the_axis(self):
+        plt = pytest.importorskip("matplotlib.pyplot")
+        import io
+
+        from mcmetrics.plotting import plot_posterior
+
+        model = self._model(cm=((45, 5), (0, 50)), prior=0.02, n=100_000)
+        model.calculate_metric('positive_likelihood_ratio')
+        ax = plot_posterior(model, 'plr', class_name='neg')
+        ax.figure.savefig(io.BytesIO(), format='png')   # used to raise OverflowError
+        assert ax.get_xscale() == 'log'
+        assert any('off the axis' in label for label in ax.get_legend_handles_labels()[1])
+        assert sum(bar.get_height() for bar in ax.containers[0]) < 1
+        plt.close('all')
+
+    def test_bounded_metric_near_zero_keeps_a_linear_axis(self):
+        plt = pytest.importorskip("matplotlib.pyplot")
+        from mcmetrics.plotting import plot_posterior
+
+        model = self._model(cm=((50, 0), (0, 50)), n=20_000)
+        model.calculate_metric('false_positive_rate')
+        assert plot_posterior(model, 'false_positive_rate', class_name='neg').get_xscale() == 'linear'
+        plt.close('all')
+
+    def test_screening_and_roc_labels_name_the_class(self):
+        plt = pytest.importorskip("matplotlib.pyplot")
+        from mcmetrics.plotting import plot_roc_curve, plot_screening_curve
+
+        model = self._model()
+        model.calculate_metric(['sensitivity', 'specificity'])
+        assert plot_screening_curve(model, class_name='pos').get_ylabel().endswith('(PPV, pos)')
+        roc = plot_roc_curve(model, class_name='pos')
+        assert roc.get_xlabel().endswith('(pos)') and roc.get_ylabel().endswith('(pos)')
+        plt.close('all')
+
+    def test_plot_ci_must_be_a_level(self):
+        pytest.importorskip("matplotlib.pyplot")
+        from mcmetrics.plotting import plot_roc_curve, plot_screening_curve
+
+        model = self._model()
+        model.calculate_metric(['sensitivity', 'specificity'])
+        for plot in (plot_roc_curve, plot_screening_curve):
+            with pytest.raises(ValueError, match="between 0 and 1"):
+                plot(model, ci=95)
+
+    def test_labels_and_legends(self):
+        plt = pytest.importorskip("matplotlib.pyplot")
+        from mcmetrics.plotting import plot_ci_width, plot_posterior, plot_screening_curve
+
+        model = self._model()
+        model.calculate_metric(['tpr', 'specificity'])
+        ax = plot_posterior(model, 'tpr', class_name='pos')
+        assert ax.get_xlabel() == 'Sensitivity (pos)'   # aliases display by canonical name
+        assert any(label.startswith('95% CI: [') for label in ax.get_legend_handles_labels()[1])
+        assert plot_ci_width(model, 'sensitivity').get_xlabel() == 'Credible Level (%)'
+        ax = plot_screening_curve(model, class_name='pos', show_diagonal=True)
+        assert 'Slope 1 (y = x)' in ax.get_legend_handles_labels()[1]
+        plt.close('all')
+
+    def test_unknown_metric_name(self):
+        pytest.importorskip("matplotlib.pyplot")
+        from mcmetrics.plotting import plot_posterior
+
+        with pytest.raises(ValueError, match="Unknown metric 'precisoin'"):
+            plot_posterior(self._model(), 'precisoin')
+
+    def test_missing_samples_say_why(self, monkeypatch):
+        pytest.importorskip("matplotlib.pyplot")
+        from mcmetrics import constants
+        from mcmetrics.plotting import plot_posterior
+
+        monkeypatch.setattr(constants, 'SAMPLE_THRESHOLD', 500)
+        from mcmetrics.core import MCMetrics
+        # memory mode above the threshold keeps no per-draw metric samples
+        large = MCMetrics(cm=np.array([[45, 5], [3, 47]]), seed=0)
+        large.sample(n=1_000, storage_mode='memory')
+        large.calculate_metric('sensitivity')
+        with pytest.raises(ValueError, match="SAMPLE_THRESHOLD"):
+            plot_posterior(large, 'sensitivity')
+        monkeypatch.setattr(constants, 'SAMPLE_THRESHOLD', 10_000_000)
+        closed = self._model(n=1_000)
+        closed.calculate_metric('sensitivity')
+        closed.close()
+        with pytest.raises(ValueError, match=r"close\(\)"):
+            plot_posterior(closed, 'sensitivity')
