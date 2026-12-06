@@ -416,3 +416,93 @@ def test_seed_sequence_not_changed():
         results.append(cv_model.fit(X_TEST, Y_TEST).summary())
     assert results[0] == results[1]
     assert seeds.n_children_spawned == 0
+
+
+# ---------------------------------------------------------------------------
+# Input handling from the second audit
+# ---------------------------------------------------------------------------
+
+def _cv(estimator=None, **kwargs):
+    kwargs.setdefault("n_samples", 2_000)
+    kwargs.setdefault("seed", 0)
+    return CVMetrics(estimator if estimator is not None else LogisticRegression(),
+                     cv=kwargs.pop("cv", 3), **kwargs)
+
+
+def test_coo_sparse_features_work_like_dense():
+    sparse = pytest.importorskip("scipy.sparse")
+    dense_result = _cv().fit(X_TEST, Y_TEST).get_results()["accuracy"]["Class 1"]["mean"]
+    coo_result = _cv().fit(sparse.coo_matrix(X_TEST), Y_TEST).get_results()["accuracy"]["Class 1"]["mean"]
+    assert coo_result == dense_result
+
+
+def test_continuous_target_is_rejected():
+    with pytest.raises(ValueError, match="needs class labels"):
+        _cv().fit(X_TEST, np.linspace(0, 1, len(Y_TEST)))
+
+
+def test_regressor_is_rejected_or_warned():
+    from sklearn.linear_model import LinearRegression
+    from sklearn.tree import DecisionTreeRegressor
+
+    with pytest.warns(UserWarning, match="not a scikit-learn classifier"), \
+            pytest.raises(ValueError, match="not class labels"):
+        _cv(LinearRegression()).fit(X_TEST, Y_TEST)
+    with pytest.warns(UserWarning, match="not a scikit-learn classifier"):
+        _cv(DecisionTreeRegressor(random_state=0)).fit(X_TEST, Y_TEST)
+
+
+def test_number_of_folds_is_stratified_even_for_unrecognised_classifiers():
+    from sklearn.base import BaseEstimator
+
+    class Wrapper(BaseEstimator):   # a classifier sklearn does not recognise as one
+        def fit(self, features, y):
+            self.model_ = LogisticRegression().fit(features, y)
+            return self
+
+        def predict(self, features):
+            return self.model_.predict(features)
+
+    order = np.argsort(Y_TEST)   # sorted labels: unstratified folds would hold one class
+    with pytest.warns(UserWarning, match="not a scikit-learn classifier"):
+        cv_model = _cv(Wrapper(), cv=5).fit(X_TEST[order], Y_TEST[order])
+    for fold in cv_model.fold_results:
+        assert fold["confusion_matrix"][1].sum() > 0   # every test fold has positives
+
+
+def test_prior_is_checked_before_any_training():
+    from sklearn.base import BaseEstimator, ClassifierMixin
+
+    class MustNotTrain(ClassifierMixin, BaseEstimator):
+        def fit(self, features, y):
+            raise AssertionError("trained before the prior was checked")
+
+    with pytest.raises(ValueError, match="positive"):
+        _cv(prior=-1)
+    with pytest.raises(ValueError, match="must match the 2 classes"):
+        _cv(MustNotTrain(), prior=np.ones((3, 3))).fit(X_TEST, Y_TEST)
+
+
+def test_sample_limit_is_checked_again_in_fit(monkeypatch):
+    from mcmetrics import constants
+
+    cv_model = _cv()
+    monkeypatch.setattr(constants, "SAMPLE_THRESHOLD", 1_000)
+    with pytest.raises(ValueError, match="SAMPLE_THRESHOLD"):
+        cv_model.fit(X_TEST, Y_TEST)
+
+
+def test_failed_refit_keeps_the_previous_results(monkeypatch):
+    from mcmetrics.core import MCMetrics
+
+    cv_model = _cv().fit(X_TEST, Y_TEST)
+    before = cv_model.get_results()["accuracy"]["Class 1"]["mean"]
+
+    def broken(self, *args, **kwargs):
+        raise RuntimeError("sampling failed")
+
+    monkeypatch.setattr(MCMetrics, "sample", broken)
+    with pytest.raises(RuntimeError, match="sampling failed"):
+        cv_model.fit(X_TEST, Y_TEST)
+    assert cv_model.get_results()["accuracy"]["Class 1"]["mean"] == before
+    assert len(cv_model.fold_results) == 3

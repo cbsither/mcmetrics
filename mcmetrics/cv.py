@@ -10,9 +10,9 @@ from typing import Any
 
 import numpy as np
 from sklearn.base import BaseEstimator, clone, is_classifier
-from sklearn.model_selection import BaseCrossValidator, StratifiedKFold, check_cv
-from sklearn.utils import check_consistent_length
-from sklearn.utils.multiclass import unique_labels
+from sklearn.model_selection import StratifiedKFold, check_cv
+from sklearn.utils import indexable
+from sklearn.utils.multiclass import type_of_target, unique_labels
 
 from mcmetrics import constants, utils
 from mcmetrics.core import MCMetrics, _format_bytes
@@ -74,7 +74,7 @@ class CVMetrics:
 
     def __init__(self,
                  estimator: BaseEstimator,
-                 cv: BaseCrossValidator | int | None = None,
+                 cv: Any = None,
                  n_samples: int = 100_000,
                  metrics: str | Sequence[str] | None = None,
                  class_names: list[str] | None = None,
@@ -86,8 +86,10 @@ class CVMetrics:
 
         Args:
             estimator: Sklearn estimator (must implement fit/predict).
-            cv: Cross-validation splitter, or a number of folds (default: 5
-                folds, stratified for classifiers), as in sklearn.
+            cv: A scikit-learn splitter (any KFold, ShuffleSplit or group
+                splitter), a number of folds, or an iterable of (train, test)
+                index arrays. A number of folds, and the default, give
+                stratified folds (5 by default).
             n_samples: Posterior samples per fold (default: 100,000; at most
                 ``constants.SAMPLE_THRESHOLD``, because the folds' samples
                 are pooled).
@@ -125,7 +127,7 @@ class CVMetrics:
         if class_names is not None:
             utils.validate_class_names(class_names, len(class_names))
         self.class_names = class_names
-        self.prior = prior
+        self.prior = self._check_prior(prior)
         self.labels = utils.validate_labels(labels) if labels is not None else None
         self.seed = seed
 
@@ -167,10 +169,29 @@ class CVMetrics:
             >>> cv_model.fit(X_train, y_train)
             >>> results = cv_model.get_fold_results(fold=0)
         """
+        X, y, groups = indexable(X, y, groups)  # noqa: N806 (sparse matrices become CSR)
         y_arr = np.asarray(y)
-        check_consistent_length(X, y_arr)
         ci = constants.DEFAULT_CI if ci is None else ci
         utils.calculate_ci_bounds(ci)  # validate before any work
+        if self.n_samples > constants.SAMPLE_THRESHOLD:
+            raise ValueError(
+                f"n_samples ({self.n_samples:,}) must be at most constants.SAMPLE_THRESHOLD "
+                f"({constants.SAMPLE_THRESHOLD:,}) for CVMetrics: every fold keeps its "
+                "samples so they can be pooled across folds."
+            )
+        target_type = type_of_target(y_arr)
+        if target_type not in ('binary', 'multiclass'):
+            raise ValueError(
+                f"CVMetrics needs class labels in y, but y is {target_type}. "
+                "Use a classifier and the class labels it should predict."
+            )
+        if not is_classifier(self.estimator):
+            warnings.warn(
+                f"{type(self.estimator).__name__} is not a scikit-learn classifier; "
+                "CVMetrics treats its predictions as class labels.",
+                UserWarning,
+                stacklevel=2,
+            )
 
         present = unique_labels(y_arr).tolist()
         if self.labels is None:
@@ -189,12 +210,17 @@ class CVMetrics:
                 f"number of classes ({len(labels)}: {labels})"
             )
 
-        splitter = check_cv(self.cv, y_arr, classifier=is_classifier(self.estimator))
+        prior_shape = np.shape(self.prior)
+        if prior_shape and prior_shape != (len(labels), len(labels)):
+            raise ValueError(
+                f"Prior array shape {prior_shape} must match the {len(labels)} classes "
+                f"({len(labels)}x{len(labels)})."
+            )
+        # CVMetrics is for classifiers, so a number of folds is always stratified.
+        splitter = check_cv(self.cv, y_arr, classifier=True)
         self._warn_if_memory_heavy(splitter, X, y_arr, groups, len(labels))
         seeds = _seed_sequence(self.seed)
-
-        self.fold_results = []
-        self._is_fitted = False
+        fold_results = []
 
         for fold_idx, (train_idx, test_idx) in enumerate(splitter.split(X, y_arr, groups)):
             X_train, X_test = _take(X, train_idx), _take(X, test_idx)  # noqa: N806
@@ -203,6 +229,12 @@ class CVMetrics:
             estimator_clone = clone(self.estimator)
             estimator_clone.fit(X_train, y_train)
             y_pred = estimator_clone.predict(X_test)
+            pred_type = type_of_target(y_pred)
+            if pred_type not in ('binary', 'multiclass'):
+                raise ValueError(
+                    f"The estimator's predictions in fold {fold_idx} are {pred_type}, "
+                    "not class labels; CVMetrics needs a classifier."
+                )
 
             fold_model = MCMetrics(
                 model_name=f"fold_{fold_idx}",
@@ -221,7 +253,7 @@ class CVMetrics:
             )
             fold_model.calculate_metric(self._canonical_metrics, ci=ci)
 
-            self.fold_results.append({
+            fold_results.append({
                 'fold': fold_idx,
                 'train_size': len(train_idx),
                 'test_size': len(test_idx),
@@ -230,12 +262,33 @@ class CVMetrics:
                 'model': fold_model,
             })
 
-        if not self.fold_results:
+        if not fold_results:
             raise ValueError("The cross-validation splitter produced no folds.")
 
-        self._aggregate_results(ci)
+        # Replace the previous fit only once this one has fully succeeded.
+        previous = (self.fold_results, self.aggregated_results, self._is_fitted)
+        self.fold_results = fold_results
+        try:
+            self._aggregate_results(ci)
+        except BaseException:
+            self.fold_results, self.aggregated_results, self._is_fitted = previous
+            raise
         self._is_fitted = True
         return self
+
+    @staticmethod
+    def _check_prior(prior: Any) -> Any:
+        """Check a prior before any fold is trained (its shape is checked in fit)."""
+        try:
+            shape = np.shape(prior)
+        except ValueError:  # ragged nested lists
+            raise ValueError(
+                "Prior must be a number or a square array, one row and column per class"
+            ) from None
+        if shape and (len(shape) != 2 or shape[0] != shape[1]):
+            raise ValueError(f"Prior array must be square, got shape {shape}")
+        utils.validate_prior(prior, shape if shape else (2, 2))
+        return prior
 
     def _warn_if_memory_heavy(self, splitter: Any, features: Any, y: np.ndarray, groups: Any,
                               n_classes: int) -> None:
