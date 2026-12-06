@@ -183,6 +183,7 @@ def test_mcmetrics_repr():
     repr_str_after = repr(obj)
 
     assert "1,000 samples" in repr_str_after, "Repr should show sample count"
+    assert "mode=memory" in repr_str_after
 
 
 def test_mcmetrics_properties():
@@ -797,3 +798,65 @@ class TestHeavyTailsAndFailures:
     def test_empty_predictions(self):
         with pytest.raises(ValueError, match="empty"):
             MCMetrics(y_true=[], y_pred=[])
+
+
+# ---------------------------------------------------------------------------
+# Undefined draws and input validation
+# ---------------------------------------------------------------------------
+
+def test_tiny_prior_on_empty_row_is_not_biased():
+    """Underflowing draws are undefined (NaN) and left out, with a warning,
+    instead of being counted as 0 or 1."""
+    model = MCMetrics(cm=[[0, 0], [5, 5]], prior=1e-3, seed=0).sample(n=200_000)
+    with pytest.warns(RuntimeWarning, match="undefined"):
+        model.calculate_metric(["sensitivity", "false_negative_rate"])
+    sensitivity = model.get_summary("sensitivity", "Class 0")["mean"]
+    fnr = model.get_summary("false_negative_rate", "Class 0")["mean"]
+    assert sensitivity == pytest.approx(0.5, abs=0.02)   # exactly Beta(a, a) in theory
+    assert sensitivity + fnr == pytest.approx(1.0, abs=1e-9)
+
+
+@pytest.mark.parametrize("bad_cm", [
+    [["5", "1"], ["2", "8"]],
+    [[True, False], [False, True]],
+    np.array([[5, 1], [2, 8]]) + 0j,
+])
+def test_non_numeric_confusion_matrix_is_rejected(bad_cm):
+    with pytest.raises(TypeError, match="must contain numbers"):
+        MCMetrics(cm=bad_cm)
+
+
+def test_fractional_counts_are_accepted():
+    model = MCMetrics(cm=[[4.5, 0.5], [1.25, 3.75]])
+    assert model.confusion_matrix[0, 0] == 4.5
+
+
+def test_matrix_passed_as_model_name_gets_a_clear_error():
+    with pytest.raises(TypeError, match="Pass the confusion matrix by keyword"):
+        MCMetrics(np.array([[5, 1], [2, 8]]))
+
+
+def test_prior_validation():
+    cm = [[5, 1], [2, 8]]
+    assert MCMetrics(cm=cm, prior=np.array(0.5)).prior[0, 0] == 0.5   # 0-d array
+    with pytest.raises(TypeError, match="must contain numbers"):
+        MCMetrics(cm=cm, prior=np.array([[True, True], [True, True]]))
+    with pytest.raises(ValueError, match="array of shape"):
+        MCMetrics(cm=cm, prior=[[1, 1], [1]])
+
+
+def test_labels_keep_their_types():
+    model = MCMetrics(cm=[[5, 1], [2, 8]], labels=[1, "a"])
+    assert model.class_names == ["Class 1", "a"]
+
+
+def test_labels_from_pandas():
+    pd = pytest.importorskip("pandas")
+    model = MCMetrics(y_true=[0, 1, 1, 2], y_pred=[0, 1, 2, 2], labels=pd.Index([0, 1, 2]))
+    assert model.class_names == ["Class 0", "Class 1", "Class 2"]
+
+
+def test_non_numeric_ci_gets_a_type_error():
+    model = MCMetrics(cm=[[5, 1], [2, 8]], seed=0).sample(n=1_000)
+    with pytest.raises(TypeError, match="ci must be a number"):
+        model.calculate_metric("sensitivity", ci="0.9")

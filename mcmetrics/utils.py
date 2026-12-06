@@ -6,7 +6,7 @@ for validation, statistical calculations, and data processing.
 
 import multiprocessing
 import numbers
-from collections.abc import Sequence
+from collections.abc import Iterable, Sequence
 from typing import Any
 
 import numpy as np
@@ -81,6 +81,8 @@ def validate_prior(prior: float | int | np.ndarray | list,
         TypeError: If prior is not a number or array.
         ValueError: If prior is invalid.
     """
+    if isinstance(prior, np.ndarray) and prior.ndim == 0:
+        prior = prior.item()
     if isinstance(prior, bool):
         raise TypeError("Prior must be a number or numpy array, got bool")
 
@@ -96,9 +98,14 @@ def validate_prior(prior: float | int | np.ndarray | list,
 
     if isinstance(prior, (list, tuple, np.ndarray)):
         try:
-            arr = np.array(prior, dtype=float)
-        except (TypeError, ValueError) as exc:
-            raise TypeError(f"Prior array must be numeric: {exc}") from None
+            raw = np.asarray(prior)
+        except ValueError:  # ragged nested lists
+            raise ValueError(
+                f"Prior must be a number or an array of shape {tuple(cm_shape)}"
+            ) from None
+        if raw.dtype.kind not in 'iuf':
+            raise TypeError(f"Prior array must contain numbers, got dtype {raw.dtype}")
+        arr = raw.astype(float)  # always a new array
         if arr.shape != tuple(cm_shape):
             raise ValueError(
                 f"Prior array shape {arr.shape} must match "
@@ -199,16 +206,22 @@ def validate_labels(labels: Any) -> list:
         TypeError: If labels is not a sequence.
         ValueError: If labels is empty or has duplicates.
     """
-    if isinstance(labels, (str, bytes)) or not isinstance(labels, (Sequence, np.ndarray)):
+    if isinstance(labels, (str, bytes)) or not isinstance(labels, Iterable):
         raise TypeError(
             f"labels must be a list or array of class labels, got {type(labels)}"
         )
-    labels = np.asarray(labels).tolist()
-    if not isinstance(labels, list) or len(labels) == 0:
+    # A list keeps each label's own type (np.asarray would turn [1, 'a'] into
+    # strings); numpy scalars become the equivalent Python values.
+    result: list = [label.item() if isinstance(label, np.generic) else label for label in labels]
+    if len(result) == 0:
         raise ValueError("labels must contain at least one class label")
-    if len(set(labels)) != len(labels):
-        raise ValueError(f"labels must be unique, got {labels}")
-    return labels
+    try:
+        n_unique = len(set(result))
+    except TypeError:
+        raise TypeError("labels must be hashable values such as numbers or strings") from None
+    if n_unique != len(result):
+        raise ValueError(f"labels must be unique, got {result}")
+    return result
 
 
 def default_class_names(labels: Sequence) -> list[str]:
@@ -265,7 +278,11 @@ def calculate_ci_bounds(ci: float,
         ValueError: If CI parameters are invalid.
     """
     if cil is None and ciu is None:
-        if isinstance(ci, bool) or not isinstance(ci, numbers.Real) or not 0 < ci < 1:
+        if isinstance(ci, np.ndarray) and ci.ndim == 0:
+            ci = ci.item()
+        if isinstance(ci, bool) or not isinstance(ci, numbers.Real):
+            raise TypeError(f"ci must be a number between 0 and 1, got {ci!r}")
+        if not 0 < ci < 1:
             raise ValueError(f"CI must be between 0 and 1, got {ci}")
         lower = (1 - float(ci)) / 2
         return lower, 1 - lower

@@ -58,20 +58,18 @@ class TestSamplerChunk:
 
     def test_generate_chunk_shape(self):
         s = Sampler(CM, PRIOR)
-        chunk = s._generate_chunk(50, s._rng)
+        chunk = s._generate_chunk(50, np.random.default_rng(0))
         assert chunk.shape == (50, 2, 2)
 
     def test_generate_chunk_positive(self):
         s = Sampler(CM, PRIOR)
-        chunk = s._generate_chunk(100, s._rng)
+        chunk = s._generate_chunk(100, np.random.default_rng(0))
         assert np.all(chunk >= 0)
 
-    def test_dirichlet_rows_sum_to_one(self):
+    def test_samples_sum_to_the_observed_total(self):
         s = Sampler(CM, PRIOR)
-        alpha = s.alpha.flatten()
-        samples = s._rng.dirichlet(alpha, 200)
-        row_sums = samples.sum(axis=1)
-        np.testing.assert_allclose(row_sums, 1.0, atol=1e-10)
+        chunk = s._generate_chunk(200, np.random.default_rng(0))
+        np.testing.assert_allclose(chunk.sum(axis=(1, 2)), np.sum(CM))
 
 
 class TestSamplerSeed:

@@ -78,7 +78,8 @@ class MCMetrics:
 
         Args:
             model_name: Name for the model (default: "model").
-            cm: Confusion matrix array (rows=actual, cols=predicted).
+            cm: Confusion matrix array (rows=actual, cols=predicted). Counts
+                may be fractional, for example for weighted data.
             y_true: True labels (alternative to cm).
             y_pred: Predicted labels (alternative to cm).
             prior: Dirichlet prior added to every cell (scalar or array,
@@ -97,11 +98,21 @@ class MCMetrics:
             ValueError: If neither cm nor (y_true, y_pred) provided, or the
                 inputs are inconsistent.
         """
+        if not isinstance(model_name, str):
+            raise TypeError(
+                f"model_name must be a string, got {type(model_name).__name__}. "
+                "Pass the confusion matrix by keyword: MCMetrics(cm=...)."
+            )
         from_predictions = cm is None
         if cm is not None:
             if y_true is not None or y_pred is not None:
                 raise ValueError("Pass either cm or y_true and y_pred, not both.")
-            confusion = np.asarray(cm, dtype=float)
+            raw = np.asarray(cm)
+            if raw.dtype.kind not in 'iuf':
+                raise TypeError(
+                    f"Confusion matrix must contain numbers, got dtype {raw.dtype}"
+                )
+            confusion = raw.astype(float)
             utils.validate_confusion_matrix(confusion)
             if labels is not None:
                 labels = utils.validate_labels(labels)
@@ -526,7 +537,7 @@ class MCMetrics:
     def __repr__(self) -> str:
         """String representation."""
         samples_info = f"{self._sample_count:,} samples" if self._sample_count > 0 else "no samples"
-        mode = "streaming" if self._is_streaming else "storage"
+        mode = "streaming" if self._is_streaming else "memory"
         return (
             f"MCMetrics(model='{self.model_name}', "
             f"classes={self.matrix_size}, "

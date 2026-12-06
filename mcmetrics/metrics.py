@@ -272,100 +272,71 @@ class MetricsCalculator:
         """
         p = tp + fn
         n = fp + tn
-        eps = 1e-300  # Avoid division by zero
+        eps = 1e-300  # total and p + n are positive; eps only guards degenerate input
 
-        if metric_name == 'prevalence':
-            return np.asarray(p / (p + n + eps))
-        elif metric_name == 'accuracy':
-            return np.asarray((tp + tn) / (total + eps))
-        elif metric_name == 'sensitivity':
-            return np.where(p > 0, tp / p, 0.0)
-        elif metric_name == 'specificity':
-            return np.where(n > 0, tn / n, 0.0)
-        elif metric_name == 'precision':
-            denom = tp + fp
-            return np.where(denom > 0, tp / denom, 0.0)
-        elif metric_name == 'negative_predictive_value':
-            denom = tn + fn
-            return np.where(denom > 0, tn / denom, 0.0)
-        elif metric_name == 'false_positive_rate':
-            return np.where(n > 0, fp / n, 0.0)
-        elif metric_name == 'false_negative_rate':
-            return np.where(p > 0, fn / p, 0.0)
-        elif metric_name == 'false_discovery_rate':
-            # FP / (TP + FP) = 1 - precision, computed without cancellation
-            denom = tp + fp
-            return np.where(denom > 0, fp / denom, 1.0)
-        elif metric_name == 'false_omission_rate':
-            # FN / (TN + FN) = 1 - NPV, computed without cancellation
-            denom = tn + fn
-            return np.where(denom > 0, fn / denom, 1.0)
-        elif metric_name == 'f1_score':
-            denom = 2 * tp + fp + fn
-            return np.where(denom > 0, (2 * tp) / denom, 0.0)
-        elif metric_name == 'balanced_accuracy':
-            tpr = np.where(p > 0, tp / p, 0.0)
-            tnr = np.where(n > 0, tn / n, 0.0)
-            return np.asarray((tpr + tnr) / 2.0)
-        elif metric_name == 'fowlkes_mallows_index':
-            ppv = np.where(tp + fp > 0, tp / (tp + fp), 0.0)
-            tpr = np.where(p > 0, tp / p, 0.0)
-            return np.asarray(np.sqrt(ppv * tpr))
-        elif metric_name == 'informedness':
-            tpr = np.where(p > 0, tp / p, 0.0)
-            tnr = np.where(n > 0, tn / n, 0.0)
-            return tpr + tnr - 1.0
-        elif metric_name == 'markedness':
-            ppv = np.where(tp + fp > 0, tp / (tp + fp), 0.0)
-            npv = np.where(tn + fn > 0, tn / (tn + fn), 0.0)
-            return ppv + npv - 1.0
-        elif metric_name == 'matthews_correlation_coefficient':
-            tpr = np.where(p > 0, tp / p, 0.0)
-            tnr = np.where(n > 0, tn / n, 0.0)
-            ppv = np.where(tp + fp > 0, tp / (tp + fp), 0.0)
-            npv = np.where(tn + fn > 0, tn / (tn + fn), 0.0)
-            fnr = np.where(p > 0, fn / p, 0.0)
-            fpr = np.where(n > 0, fp / n, 0.0)
-            for_val = np.where(tn + fn > 0, fn / (tn + fn), 1.0)  # 1 - NPV
-            fdr = np.where(tp + fp > 0, fp / (tp + fp), 1.0)      # 1 - PPV
-            return np.asarray(np.sqrt(tpr * tnr * ppv * npv) - np.sqrt(fnr * fpr * for_val * fdr))
-        elif metric_name == 'positive_likelihood_ratio':
-            tpr = np.where(p > 0, tp / p, 0.0)
-            fpr = np.where(n > 0, fp / n, 0.0)
-            return np.where(fpr > 0, tpr / fpr, np.inf)
-        elif metric_name == 'negative_likelihood_ratio':
-            fnr = np.where(p > 0, fn / p, 0.0)
-            tnr = np.where(n > 0, tn / n, 0.0)
-            return np.where(tnr > 0, fnr / tnr, np.inf)
-        elif metric_name == 'diagnostic_odds_ratio':
-            tpr = np.where(p > 0, tp / p, 0.0)
-            fpr = np.where(n > 0, fp / n, 0.0)
-            fnr = np.where(p > 0, fn / p, 0.0)
-            tnr = np.where(n > 0, tn / n, 0.0)
-            plr = np.where(fpr > 0, tpr / fpr, np.inf)
-            nlr = np.where(tnr > 0, fnr / tnr, np.inf)
-            return np.where((nlr > 0) & ~np.isinf(plr), plr / nlr, np.inf)
-        elif metric_name == 'prevalence_threshold':
-            # (sqrt(sens * (1 - spec)) + spec - 1) / (sens + spec - 1), with
-            # 1 - spec written as FP / N to avoid cancellation
-            sens = np.where(p > 0, tp / p, 0.0)
-            one_minus_spec = np.where(n > 0, fp / n, 1.0)
-            num = np.sqrt(sens * one_minus_spec) - one_minus_spec
-            den = sens - one_minus_spec
-            return np.where(den != 0, num / den, np.nan)
-        elif metric_name == 'screening_coefficient':
-            sens = np.where(p > 0, tp / p, 0.0)
-            spec = np.where(n > 0, tn / n, 0.0)
-            return sens + spec
-        elif metric_name == 'threat_score':
-            denom = tp + fn + fp
-            return np.where(denom > 0, tp / denom, 0.0)
-        elif metric_name == 'cohens_kappa':
-            num = 2.0 * (tp * tn - fn * fp)
-            den = (tp + fp) * (fp + tn) + (tp + fn) * (fn + tn)
-            return np.where(den > 0, num / den, 0.0)
-        else:
-            raise ValueError(f"No vectorized implementation for '{metric_name}'")
+        # Ratios use plain division: a zero denominator with a positive
+        # numerator gives inf (likelihood ratios), and 0/0 gives NaN. With a
+        # prior, 0/0 happens only when tiny cell probabilities underflow to
+        # zero; NaN draws are left out of the summaries, with a warning.
+        with np.errstate(divide='ignore', invalid='ignore', over='ignore'):
+            if metric_name == 'prevalence':
+                return np.asarray(p / (p + n + eps))
+            elif metric_name == 'accuracy':
+                return np.asarray((tp + tn) / (total + eps))
+            elif metric_name == 'sensitivity':
+                return np.asarray(tp / p)
+            elif metric_name == 'specificity':
+                return np.asarray(tn / n)
+            elif metric_name == 'precision':
+                return np.asarray(tp / (tp + fp))
+            elif metric_name == 'negative_predictive_value':
+                return np.asarray(tn / (tn + fn))
+            elif metric_name == 'false_positive_rate':
+                return np.asarray(fp / n)
+            elif metric_name == 'false_negative_rate':
+                return np.asarray(fn / p)
+            elif metric_name == 'false_discovery_rate':
+                return np.asarray(fp / (tp + fp))   # 1 - precision, without cancellation
+            elif metric_name == 'false_omission_rate':
+                return np.asarray(fn / (tn + fn))   # 1 - NPV, without cancellation
+            elif metric_name == 'f1_score':
+                return np.asarray(2 * tp / (2 * tp + fp + fn))
+            elif metric_name == 'balanced_accuracy':
+                return np.asarray((tp / p + tn / n) / 2.0)
+            elif metric_name == 'fowlkes_mallows_index':
+                return np.asarray(np.sqrt(tp / (tp + fp) * (tp / p)))
+            elif metric_name == 'informedness':
+                return np.asarray(tp / p + tn / n - 1.0)
+            elif metric_name == 'markedness':
+                return np.asarray(tp / (tp + fp) + tn / (tn + fn) - 1.0)
+            elif metric_name == 'matthews_correlation_coefficient':
+                tpr, tnr, fnr, fpr = tp / p, tn / n, fn / p, fp / n
+                ppv, npv = tp / (tp + fp), tn / (tn + fn)
+                fdr, for_val = fp / (tp + fp), fn / (tn + fn)   # 1 - PPV, 1 - NPV
+                return np.asarray(np.sqrt(tpr * tnr * ppv * npv) - np.sqrt(fnr * fpr * for_val * fdr))
+            elif metric_name == 'positive_likelihood_ratio':
+                return np.asarray((tp / p) / (fp / n))
+            elif metric_name == 'negative_likelihood_ratio':
+                return np.asarray((fn / p) / (tn / n))
+            elif metric_name == 'diagnostic_odds_ratio':
+                return np.asarray(((tp / p) / (fp / n)) / ((fn / p) / (tn / n)))
+            elif metric_name == 'prevalence_threshold':
+                # (sqrt(sens * (1 - spec)) + spec - 1) / (sens + spec - 1), with
+                # 1 - spec written as FP / N to avoid cancellation
+                sens, fpr = tp / p, fp / n
+                num = np.sqrt(sens * fpr) - fpr
+                den = sens - fpr
+                return np.where(den != 0, num / den, np.nan)
+            elif metric_name == 'screening_coefficient':
+                return np.asarray(tp / p + tn / n)
+            elif metric_name == 'threat_score':
+                return np.asarray(tp / (tp + fn + fp))
+            elif metric_name == 'cohens_kappa':
+                num = 2.0 * (tp * tn - fn * fp)
+                den = (tp + fp) * (fp + tn) + (tp + fn) * (fn + tn)
+                return np.asarray(num / den)
+            else:
+                raise ValueError(f"No vectorized implementation for '{metric_name}'")
 
     @staticmethod
     def _component_weights(k: int) -> np.ndarray:
@@ -468,7 +439,8 @@ class MetricsCalculator:
         warnings.warn(
             f"{n_nan:,} of {n_total:,} posterior samples of '{metric}' for "
             f"{class_name} are undefined (NaN) and were left out of its summary "
-            "statistics.",
+            "statistics. This happens when a denominator is zero in some draws, for "
+            "example with a very small prior on an empty row or column.",
             RuntimeWarning,
             stacklevel=4,
         )
@@ -571,7 +543,7 @@ class MetricsCalculator:
         Returns:
             True positive count.
         """
-        return float(cm[j, j])
+        return float(np.asarray(cm, dtype=float)[j, j])
 
     @staticmethod
     def false_positive(cm: np.ndarray, j: int) -> float:
@@ -584,7 +556,7 @@ class MetricsCalculator:
         Returns:
             False positive count.
         """
-        return float(cm[:, j].sum() - MetricsCalculator.true_positive(cm, j))
+        return float(np.asarray(cm, dtype=float)[:, j].sum() - MetricsCalculator.true_positive(cm, j))
 
     @staticmethod
     def false_negative(cm: np.ndarray, j: int) -> float:
@@ -597,7 +569,7 @@ class MetricsCalculator:
         Returns:
             False negative count.
         """
-        return float(cm[j, :].sum() - MetricsCalculator.true_positive(cm, j))
+        return float(np.asarray(cm, dtype=float)[j, :].sum() - MetricsCalculator.true_positive(cm, j))
 
     @staticmethod
     def true_negative(cm: np.ndarray, j: int) -> float:
@@ -613,7 +585,7 @@ class MetricsCalculator:
         tp = MetricsCalculator.true_positive(cm, j)
         fp = MetricsCalculator.false_positive(cm, j)
         fn = MetricsCalculator.false_negative(cm, j)
-        return float(cm.sum() - (tp + fp + fn))
+        return float(np.asarray(cm, dtype=float).sum() - (tp + fp + fn))
 
     @staticmethod
     def condition_positive(cm: np.ndarray, j: int) -> float:
@@ -626,7 +598,7 @@ class MetricsCalculator:
         Returns:
             Condition positive count.
         """
-        return float(cm[j, :].sum())
+        return float(np.asarray(cm, dtype=float)[j, :].sum())
 
     @staticmethod
     def condition_negative(cm: np.ndarray, j: int) -> float:
@@ -639,7 +611,7 @@ class MetricsCalculator:
         Returns:
             Condition negative count.
         """
-        return float(cm.sum() - MetricsCalculator.condition_positive(cm, j))
+        return float(np.asarray(cm, dtype=float).sum() - MetricsCalculator.condition_positive(cm, j))
 
 
     # =========================================================================

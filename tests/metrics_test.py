@@ -245,13 +245,17 @@ class TestEdgeCases:
         assert MetricsCalculator.sensitivity(cm, 0) == 0.0
         assert MetricsCalculator.specificity(cm, 0) == 0.0
 
-    def test_zero_denominator_sensitivity(self):
-        """Row sum = 0 for a class (shouldn't happen with valid CM,
-        but metric handles it gracefully)."""
+    def test_zero_denominator_is_undefined(self):
+        """A class with no actual cases has undefined (NaN) sensitivity."""
         cm = np.array([[0, 0], [5, 10]], dtype=float)
-        # Class 0 has zero condition positive
-        result = MetricsCalculator.sensitivity(cm, 0)
-        assert result == 0.0
+        assert np.isnan(MetricsCalculator.sensitivity(cm, 0))
+        assert np.isnan(MetricsCalculator.false_negative_rate(cm, 0))
+        assert MetricsCalculator.specificity(cm, 0) == pytest.approx(10 / 15)
+
+    def test_likelihood_ratio_with_zero_denominator_is_infinite(self):
+        cm = np.array([[50, 0], [0, 50]], dtype=float)
+        assert MetricsCalculator.positive_likelihood_ratio(cm, 0) == np.inf
+        assert MetricsCalculator.diagnostic_odds_ratio(cm, 0) == np.inf
 
 
 # ---------------------------------------------------------------------------

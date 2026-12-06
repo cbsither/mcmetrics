@@ -215,9 +215,3 @@ class Sampler:
         """
         self._seed_seq = _seed_sequence(seed)
         self._n_spawned = 0
-        # Generator for direct use, on a branch that chunk children never use.
-        self._rng = np.random.default_rng(np.random.SeedSequence(
-            self._seed_seq.entropy,
-            spawn_key=(*self._seed_seq.spawn_key, 2**63),
-            pool_size=self._seed_seq.pool_size,
-        ))
