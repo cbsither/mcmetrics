@@ -273,7 +273,7 @@ def plot_screening_curve(
         figsize: Figure size as (width, height). Default: (10, 8).
         ax: Existing matplotlib Axes to plot on. If None, creates a new
             figure.
-        title: Custom plot title. If None, auto-generates one.
+        title: Plot title. None (the default) leaves the plot untitled.
 
     Returns:
         matplotlib Axes object for further customization.
@@ -435,11 +435,6 @@ def plot_screening_curve(
 
     if title is not None:
         ax.set_title(title, fontsize=14)
-    else:
-        ax.set_title(
-            f'Screening Curve \u2014 {model.model_name} ({class_name})',
-            fontsize=14
-        )
 
     return ax
 
@@ -482,7 +477,7 @@ def plot_posterior(
         figsize: Figure size as (width, height). Default: (8, 5).
         ax: Existing matplotlib Axes to plot on. If None, creates a new
             figure.
-        title: Custom plot title. If None, auto-generates one.
+        title: Plot title. None (the default) leaves the plot untitled.
 
     Returns:
         matplotlib Axes object.
@@ -537,19 +532,15 @@ def plot_posterior(
             label=f"CI: [{stats['ci_lower']:.4f}, {stats['ci_upper']:.4f}]"
         )
 
-    ax.set_xlabel('Metric Value', fontsize=11)
+    display_metric = metric.replace('_', ' ').title()
+    ax.set_xlabel(f'{display_metric} ({class_name})', fontsize=11)
     ax.set_ylabel('Frequency', fontsize=11)
     if show_mean or show_ci:
         ax.legend(fontsize=9)
     ax.grid(True, alpha=0.3)
 
-    display_metric = metric.replace('_', ' ').title()
     if title is not None:
         ax.set_title(title, fontsize=13)
-    else:
-        ax.set_title(
-            f'{display_metric} \u2014 {class_name}', fontsize=13
-        )
 
     return ax
 
@@ -654,15 +645,11 @@ def plot_metric_comparison(
                     ax.axvline(bound, color='green', linestyle=':', linewidth=2)
 
             display_metric = metric.replace('_', ' ').title()
+            ax.set_xlabel(f'{display_metric} ({cls})', fontsize=10)
             if n_models > 1:
-                ax.set_title(
-                    f'{model.model_name} \u2014 {display_metric}', fontsize=11
-                )
+                ax.set_ylabel(f'Frequency ({model.model_name})', fontsize=10)
             else:
-                ax.set_title(f'{display_metric} \u2014 {cls}', fontsize=11)
-
-            ax.set_xlabel('Metric Value', fontsize=10)
-            ax.set_ylabel('Frequency', fontsize=10)
+                ax.set_ylabel('Frequency', fontsize=10)
             ax.legend(fontsize=8)
             ax.grid(True, alpha=0.3)
 
@@ -785,8 +772,7 @@ def plot_cv_folds(
 
         ax.set_xticks(tick_positions)
         ax.set_xticklabels(tick_labels)
-        ax.set_ylabel('Score', fontsize=11)
-        ax.set_title(metric.replace('_', ' ').title(), fontsize=12)
+        ax.set_ylabel(metric.replace('_', ' ').title(), fontsize=11)
         ax.margins(y=0.05)
         ax.grid(True, alpha=0.3, axis='y')
         ax.legend(loc='lower right', fontsize=9)
@@ -841,7 +827,7 @@ def plot_roc_curve(
         figsize: Figure size as (width, height). Default: (7, 7).
         ax: Existing matplotlib Axes to plot on. If None, creates a new
             figure.
-        title: Custom plot title. If None, auto-generates one.
+        title: Plot title. None (the default) leaves the plot untitled.
 
     Returns:
         matplotlib Axes object.
@@ -958,11 +944,6 @@ def plot_roc_curve(
 
     if title is not None:
         ax.set_title(title, fontsize=14)
-    else:
-        ax.set_title(
-            f'Bayesian ROC \u2014 {model.model_name} ({class_name})',
-            fontsize=14
-        )
 
     return ax
 
@@ -999,7 +980,7 @@ def plot_ci_width(
         figsize: Figure size as (width, height). Default: (8, 5).
         ax: Existing matplotlib Axes to plot on. If None, creates a new
             figure.
-        title: Custom plot title. If None, auto-generates one.
+        title: Plot title. None (the default) leaves the plot untitled.
 
     Returns:
         matplotlib Axes object.
@@ -1058,18 +1039,13 @@ def plot_ci_width(
             label=f'{_ci_label(ref)} CI width: {ref_width:.4f}'
         )
 
+    display_metric = metric.replace('_', ' ').title()
     ax.set_xlabel('Confidence Level (%)', fontsize=12)
-    ax.set_ylabel('Interval Width', fontsize=12)
+    ax.set_ylabel(f'{display_metric} Interval Width ({class_name})', fontsize=12)
     ax.grid(True, alpha=0.3)
     ax.legend(fontsize=9)
 
-    display_metric = metric.replace('_', ' ').title()
     if title is not None:
         ax.set_title(title, fontsize=13)
-    else:
-        ax.set_title(
-            f'CI Width vs. Confidence \u2014 {display_metric} ({class_name})',
-            fontsize=13
-        )
 
     return ax
