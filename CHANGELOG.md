@@ -49,6 +49,14 @@ stats["mean"], stats["ci_lower"], stats["ci_upper"]
 model.save("model.pkl")
 ```
 
+- 0.1.x took a class's positives and negatives from the predicted totals (P = TP + FP,
+  N = FN + TN) instead of the actual totals, so its `sensitivity` was really precision and its
+  `specificity` was really negative predictive value. Metrics built on them were affected too:
+  the false positive and false negative rates, the likelihood ratios, balanced accuracy,
+  informedness, the Matthews correlation coefficient, the Fowlkes-Mallows index, prevalence, the
+  prevalence threshold and the screening coefficient. 1.0 uses P = TP + FN and N = FP + TN, so
+  these results change; accuracy, precision, negative predictive value, F1, Cohen's kappa and the
+  threat score are unaffected.
 - The constructor's argument order changed from `MCMetrics(model_name, prior, cm, ...)` to
   `MCMetrics(model_name, cm, y_true, y_pred, prior, class_names, labels, seed)`. Pass arguments
   by keyword.

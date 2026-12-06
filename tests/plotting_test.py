@@ -7,12 +7,40 @@ Tests cover:
 """
 
 import importlib
+import re
 from unittest import mock
 
 import numpy as np
 import pytest
 
 from mcmetrics.plotting import _bayes_ppv, _prevalence_threshold
+
+
+def _phi_e_label(ax):
+    """Return the prevalence threshold printed on a screening curve."""
+    text = next(t.get_text() for t in ax.texts if "phi_e" in t.get_text())
+    return float(re.search(r"= ([0-9.]+)", text).group(1))
+
+
+def _median_phi_e(model, class_name):
+    """Median of one class's per-sample prevalence thresholds, as the plot computes it."""
+    results = model.get_results()
+    phi_e = _prevalence_threshold(results['sensitivity'][class_name]['samples'],
+                                  results['specificity'][class_name]['samples'])
+    return float(np.median(phi_e[np.isfinite(phi_e)]))
+
+
+def _roc_mean_label(ax):
+    """Return the (FPR, TPR) posterior mean printed in a ROC plot's legend."""
+    label = next(line.get_label() for line in ax.lines if line.get_label().startswith("Mean"))
+    return tuple(float(v) for v in re.findall(r"[0-9]+[.][0-9]+", label))
+
+
+def _posterior_roc_mean(model, class_name):
+    """Return one class's (FPR, TPR) posterior means."""
+    results = model.get_results()
+    return (1 - results['specificity'][class_name]['mean'],
+            results['sensitivity'][class_name]['mean'])
 
 # ---------------------------------------------------------------------------
 # Shared fixtures
@@ -233,13 +261,13 @@ class TestPlotScreeningCurve:
         assert ax.get_title() == "Custom"
         plt.close('all')
 
-    def test_default_title(self, basic_model):
+    def test_no_default_title(self, basic_model):
         plt = pytest.importorskip("matplotlib.pyplot")
         from mcmetrics.plotting import plot_screening_curve
 
         ax = plot_screening_curve(basic_model, class_index=0)
-        assert "test_model" in ax.get_title()
-        assert "Positive" in ax.get_title()
+        assert ax.get_title() == ""
+        assert _phi_e_label(ax) == pytest.approx(_median_phi_e(basic_model, "Positive"), abs=1.5e-3)
         plt.close('all')
 
     def test_class_name_param(self, basic_model):
@@ -247,7 +275,7 @@ class TestPlotScreeningCurve:
         from mcmetrics.plotting import plot_screening_curve
 
         ax = plot_screening_curve(basic_model, class_name="Negative")
-        assert "Negative" in ax.get_title()
+        assert _phi_e_label(ax) == pytest.approx(_median_phi_e(basic_model, "Negative"), abs=1.5e-3)
         plt.close('all')
 
     def test_toggle_options(self, basic_model):
@@ -275,7 +303,7 @@ class TestPlotScreeningCurve:
         from mcmetrics.plotting import plot_screening_curve
 
         ax = plot_screening_curve(multiclass_model, class_name="B")
-        assert "B" in ax.get_title()
+        assert _phi_e_label(ax) == pytest.approx(_median_phi_e(multiclass_model, "B"), abs=1.5e-3)
         plt.close('all')
 
     def test_using_aliases(self):
@@ -323,13 +351,13 @@ class TestPlotPosterior:
         assert ax.get_title() == "My Title"
         plt.close('all')
 
-    def test_default_title_contains_metric(self, basic_model):
+    def test_no_default_title_axis_names_metric(self, basic_model):
         plt = pytest.importorskip("matplotlib.pyplot")
         from mcmetrics.plotting import plot_posterior
 
         ax = plot_posterior(basic_model, 'sensitivity')
-        assert "Sensitivity" in ax.get_title()
-        assert "Positive" in ax.get_title()
+        assert ax.get_title() == ""
+        assert ax.get_xlabel() == "Sensitivity (Positive)"
         plt.close('all')
 
     def test_class_name_param(self, basic_model):
@@ -337,7 +365,7 @@ class TestPlotPosterior:
         from mcmetrics.plotting import plot_posterior
 
         ax = plot_posterior(basic_model, 'sensitivity', class_name="Negative")
-        assert "Negative" in ax.get_title()
+        assert ax.get_xlabel() == "Sensitivity (Negative)"
         plt.close('all')
 
     def test_no_ci_no_mean(self, basic_model):
@@ -392,7 +420,7 @@ class TestPlotPosterior:
         from mcmetrics.plotting import plot_posterior
 
         ax = plot_posterior(multiclass_model, 'f1_score', class_name="C")
-        assert "C" in ax.get_title()
+        assert ax.get_xlabel() == "F1 Score (C)"
         plt.close('all')
 
 
@@ -458,6 +486,18 @@ class TestPlotMetricComparison:
             basic_model, ['sensitivity'], title="Comparison"
         )
         assert fig._suptitle.get_text() == "Comparison"
+        plt.close('all')
+
+    def test_no_default_titles(self, basic_model):
+        plt = pytest.importorskip("matplotlib.pyplot")
+        from mcmetrics.plotting import plot_metric_comparison
+
+        fig = plot_metric_comparison(basic_model, ['sensitivity', 'precision'])
+        assert fig._suptitle is None
+        assert all(ax.get_title() == "" for ax in fig.axes)
+        assert [ax.get_xlabel() for ax in fig.axes] == [
+            "Sensitivity (Positive)", "Precision (Positive)"
+        ]
         plt.close('all')
 
     def test_class_name_param(self, basic_model):
@@ -527,6 +567,15 @@ class TestPlotCVFolds:
         assert fig._suptitle.get_text() == "CV Results"
         plt.close('all')
 
+    def test_no_default_titles(self, fitted_cv):
+        plt = pytest.importorskip("matplotlib.pyplot")
+        from mcmetrics.plotting import plot_cv_folds
+
+        fig = plot_cv_folds(fitted_cv)
+        assert fig._suptitle is None
+        assert all(ax.get_title() == "" for ax in fig.axes)
+        plt.close('all')
+
     def test_custom_figsize(self, fitted_cv):
         plt = pytest.importorskip("matplotlib.pyplot")
         from mcmetrics.plotting import plot_cv_folds
@@ -583,13 +632,14 @@ class TestPlotROCCurve:
         assert ax.get_title() == "ROC"
         plt.close('all')
 
-    def test_default_title(self, basic_model):
+    def test_no_default_title(self, basic_model):
         plt = pytest.importorskip("matplotlib.pyplot")
         from mcmetrics.plotting import plot_roc_curve
 
         ax = plot_roc_curve(basic_model)
-        assert "test_model" in ax.get_title()
-        assert "Positive" in ax.get_title()
+        assert ax.get_title() == ""
+        assert _roc_mean_label(ax) == pytest.approx(
+            _posterior_roc_mean(basic_model, "Positive"), abs=1.5e-3)
         plt.close('all')
 
     def test_no_ci_no_diagonal(self, basic_model):
@@ -615,7 +665,8 @@ class TestPlotROCCurve:
         from mcmetrics.plotting import plot_roc_curve
 
         ax = plot_roc_curve(basic_model, class_name="Negative")
-        assert "Negative" in ax.get_title()
+        assert _roc_mean_label(ax) == pytest.approx(
+            _posterior_roc_mean(basic_model, "Negative"), abs=1.5e-3)
         plt.close('all')
 
     def test_multiclass(self, multiclass_model):
@@ -623,7 +674,8 @@ class TestPlotROCCurve:
         from mcmetrics.plotting import plot_roc_curve
 
         ax = plot_roc_curve(multiclass_model, class_name="C")
-        assert "C" in ax.get_title()
+        assert _roc_mean_label(ax) == pytest.approx(
+            _posterior_roc_mean(multiclass_model, "C"), abs=1.5e-3)
         plt.close('all')
 
     def test_streaming_raises(self):
@@ -690,13 +742,13 @@ class TestPlotCIWidth:
         assert ax.get_title() == "Width"
         plt.close('all')
 
-    def test_default_title(self, basic_model):
+    def test_no_default_title_axis_names_metric(self, basic_model):
         plt = pytest.importorskip("matplotlib.pyplot")
         from mcmetrics.plotting import plot_ci_width
 
         ax = plot_ci_width(basic_model, 'sensitivity')
-        assert "Sensitivity" in ax.get_title()
-        assert "Positive" in ax.get_title()
+        assert ax.get_title() == ""
+        assert ax.get_ylabel() == "Sensitivity Interval Width (Positive)"
         plt.close('all')
 
     def test_custom_ci_range(self, basic_model):
@@ -715,7 +767,7 @@ class TestPlotCIWidth:
         ax = plot_ci_width(
             basic_model, 'sensitivity', class_name="Negative"
         )
-        assert "Negative" in ax.get_title()
+        assert ax.get_ylabel() == "Sensitivity Interval Width (Negative)"
         plt.close('all')
 
     def test_missing_metric_raises(self, basic_model):
