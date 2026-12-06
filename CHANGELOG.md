@@ -1,6 +1,6 @@
 # Changelog
 
-## 1.0.1 (unreleased)
+## 1.0.1 (2026-12-06)
 
 Version 1.0 rewrites MCMetrics as a modular package. It is not backward compatible with 0.1.x;
 see [Upgrading from 0.1.x](#upgrading-from-01x).

@@ -20,16 +20,22 @@ among 93 negative cases.
 ## Installation
 
 MCMetrics requires Python 3.11 or later, NumPy 1.25 or later and scikit-learn 1.3 or later.
-Install it from GitHub:
+Install it from PyPI:
 
 ```bash
-pip install "git+https://github.com/cbsither/mcmetrics.git"
+pip install mcmetrics
 ```
 
 The plotting functions also need matplotlib, which the `plotting` extra installs:
 
 ```bash
-pip install "mcmetrics[plotting] @ git+https://github.com/cbsither/mcmetrics.git"
+pip install "mcmetrics[plotting]"
+```
+
+To install the development version from GitHub instead:
+
+```bash
+pip install "git+https://github.com/cbsither/mcmetrics.git"
 ```
 
 ## Quick start
