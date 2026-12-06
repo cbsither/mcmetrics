@@ -1,0 +1,19 @@
+cff-version: 1.2.0
+message: "If you use this software, please cite it as below."
+type: software
+title: "Monte Carlo Metrics: Bayesian Uncertainty Quantification for ML Classification Metrics"
+abstract: >-
+  MCMetrics computes Bayesian credible intervals for classification metrics by sampling
+  confusion matrices from the Dirichlet posterior given a classifier's test results.
+authors:
+  - family-names: Sither
+    given-names: Charlie
+version: 1.0.1
+license: MIT
+repository-code: "https://github.com/cbsither/mcmetrics"
+keywords:
+  - bayesian inference
+  - credible intervals
+  - confusion matrix
+  - classification metrics
+  - uncertainty quantification

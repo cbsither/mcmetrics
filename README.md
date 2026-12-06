@@ -1,503 +1,397 @@
-# **Monte Carlo Metrics**
+# Monte Carlo Metrics
 
-<p align="center">
-  <a href="https://github.com/cbsither/mcmetrics">
-    <img src="data/figures/screening_curve.png">
-  </a>
-</p>
+Bayesian uncertainty quantification for machine learning classification metrics.
 
-**Bayesian uncertainty quantification for machine learning classification metrics**
-
-[![PyPI version](https://img.shields.io/badge/version-1.0.1-blue.svg)](https://github.com/cbsither/mcmetrics)
-[![Python](https://img.shields.io/badge/python-3.11+-blue.svg)](https://www.python.org/downloads/)
+[![Python 3.11+](https://img.shields.io/badge/python-3.11+-blue.svg)](https://www.python.org/downloads/)
 [![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](https://opensource.org/licenses/MIT)
 
----
+A classifier that detects 18 of 20 positive cases has an observed sensitivity of 0.90, but with
+only 20 cases the 95% credible interval runs from about 0.70 to 0.97. MCMetrics reports this
+uncertainty for 23 classification metrics. It draws plausible confusion matrices from the
+posterior distribution given your test results, computes each metric for every draw, and
+summarizes the resulting distribution with its mean, standard deviation, mode and credible
+interval.
 
-## **Table of Contents**
+![Histogram of posterior sensitivity for a classifier that detected 18 of 20 positive cases. The mean is 0.86 and the 95% credible interval runs from 0.70 to 0.97.](https://raw.githubusercontent.com/cbsither/mcmetrics/main/data/figures/posterior.png)
 
-* [Overview](#overview)
-* [What's New in 1.0](#whats-new-in-10)
-* [Installation](#installation)
-* [Quick Start](#quick-start)
-* [Advanced Usage](#advanced-usage)
-* [Cross-Validation](#cross-validation)
-* [Large-Scale Sampling](#large-scale-sampling)
-* [List of Metrics](#list-of-metrics)
-* [API Reference](#api-reference)
+## Installation
 
----
-
-## **Overview**
-
-**Monte Carlo Metrics (MCMetrics)** is a Python library that uses **Bayesian inference** to calculate performance metric uncertainty for classification models. Unlike traditional metrics that provide only point estimates, MCMetrics generates **credible intervals** that quantify uncertainty with respect to sample size.
-
-### Key Features
-
-- 🎯 **30+ Classification Metrics** with uncertainty quantification
-- 📊 **Bayesian Credible Intervals** from posterior distributions
-- 🚀 **Scalable**: Handles 10k to 100M+ samples via adaptive storage
-- ⚡ **Multithreading** for fast posterior sampling
-- 🔄 **Cross-Validation Integration** with scikit-learn
-- 💾 **Smart Storage**: Auto-selects RAM, disk (HDF5), or streaming based on sample size
-- 🧪 **Medical & ML Applications**: Ideal for diagnostics, model evaluation, and uncertainty-aware ML
-
-### How It Works
-
-MCMetrics samples from a **Dirichlet posterior distribution** conditioned on your confusion matrix, using a conjugate prior (default: uniform). Each sample represents a plausible confusion matrix given the data, and metrics calculated from these samples provide uncertainty estimates.
-
-```
-Observed CM + Prior → Dirichlet Posterior → Samples → Metrics + Credible Intervals
-```
-
----
-
-## **What's New in 1.0**
-
-Version 1.0 is a **major architectural refactor** with breaking changes from 0.1.x:
-
-### New Architecture
-- **Modular Design**: Separate `Sampler`, `MetricsCalculator`, `Storage` classes
-- **Type Hints**: Full type annotations throughout
-- **Google Style Guide**: Clean, documented codebase
-
-### Performance Improvements
-- **Multithreading**: Parallel sample generation
-- **HDF5 Storage**: Disk-backed storage for medium datasets
-- **Streaming Mode**: Online statistics for 100M+ samples
-
-### New Features
-- **CVMetrics**: Integrated cross-validation with uncertainty
-- **Method Chaining**: Fluent API for streamlined workflows
-- **Context Managers**: Automatic resource cleanup
-- **Flexible Storage**: Auto-selects optimal storage backend
-
-### Breaking Changes
-- API changes (see [Migration Guide](#migration-from-01x))
-- No backward compatibility with 0.1.x
-- Simpler, more intuitive interface
-
----
-
-## **Installation**
-
-### From PyPI (Recommended)
+MCMetrics requires Python 3.11 or later, NumPy 1.25 or later and scikit-learn 1.3 or later.
+Install it from GitHub:
 
 ```bash
-pip install mcmetrics
+pip install "git+https://github.com/cbsither/mcmetrics.git"
 ```
 
-### From Source
+The plotting functions also need matplotlib, which the `plotting` extra installs:
 
 ```bash
-git clone https://github.com/cbsither/mcmetrics.git
-cd mcmetrics
-pip install -e .
+pip install "mcmetrics[plotting] @ git+https://github.com/cbsither/mcmetrics.git"
 ```
 
-### Dependencies
-
-**Required:**
-- `numpy >= 1.24.0`
-- `scikit-learn >= 1.3.0`
-- `h5py >= 3.8.0`
-
-**Optional:**
-- `scipy >= 1.8.0` (for advanced histogram smoothing)
-
----
-
-## **Quick Start**
-
-### Basic Usage
+## Quick start
 
 ```python
 import numpy as np
 from mcmetrics import MCMetrics
 
-# Create confusion matrix
-cm = np.array([[100, 10],
-               [10, 100]])
+# Rows are actual classes, columns are predicted classes
+cm = np.array([[90, 10],
+               [ 5, 45]])
 
-# Initialize MCMetrics
-model = MCMetrics(cm=cm, model_name="my_model")
-
-# Generate posterior samples
+model = MCMetrics(cm=cm, class_names=["negative", "positive"], seed=42)
 model.sample(n=100_000)
+model.calculate_metric(["sensitivity", "precision"])
 
-# Calculate metrics
-model.calculate_metric('sensitivity')
-model.calculate_metric('specificity')
-
-# Get results with credible intervals
-results = model.get_results('sensitivity')
-
-for class_name, stats in results['sensitivity'].items():
-    print(f"{class_name}:")
-    print(f"  Mean: {stats['mean']:.3f}")
-    print(f"  Std:  {stats['std']:.3f}")
-    print(f"  95% CI: [{stats['ci_lower']:.3f}, {stats['ci_upper']:.3f}]")
+results = model.get_results()
+for metric in ["sensitivity", "precision"]:
+    stats = results[metric]["positive"]
+    print(f"{metric}: {stats['mean']:.3f} "
+          f"(95% CI {stats['ci_lower']:.3f} to {stats['ci_upper']:.3f})")
 ```
 
-**Output:**
-```
-Class 0:
-  Mean: 0.901
-  Std:  0.029
-  95% CI: [0.838, 0.950]
-Class 1:
-  Mean: 0.902
-  Std:  0.029
-  95% CI: [0.839, 0.951]
+```text
+sensitivity: 0.884 (95% CI 0.786 to 0.955)
+precision: 0.807 (95% CI 0.696 to 0.898)
 ```
 
-### Method Chaining
+### Conventions
 
-```python
-model = (MCMetrics(cm=cm)
-         .sample(n=50_000)
-         .calculate_metric(['sensitivity', 'specificity', 'precision'])
-         .calculate_metric('f1_score'))
+Rows are actual classes and columns are predicted classes, the same layout as scikit-learn's
+`confusion_matrix(y_true, y_pred)`:
 
-all_results = model.get_results()
+```text
+                     predicted
+                  negative  positive
+actual  negative     TN        FP
+        positive     FN        TP
 ```
 
-### Using y_true and y_pred
+If your table has predictions in rows, as in R's caret package and most diagnostic-test tables,
+pass its transpose (`cm.T`). Otherwise sensitivity and precision trade places, as do specificity
+and negative predictive value.
+
+Every metric is computed for each class against all the others, so a binary problem has an
+entry for each class: read the one for the class you treat as positive. `get_results()` returns
+a dictionary keyed by metric, then class, then statistic: `mean`, `std`, `mode`, `ci_lower` and
+`ci_upper`, plus `samples` (the metric's posterior draws) in memory mode.
+
+## Usage
+
+### From predictions
+
+Pass `y_true` and `y_pred` instead of a confusion matrix:
 
 ```python
 from sklearn.datasets import make_classification
-from sklearn.ensemble import RandomForestClassifier
+from sklearn.linear_model import LogisticRegression
 from sklearn.model_selection import train_test_split
 
-# Generate data
-X, y = make_classification(n_samples=1000, random_state=42)
-X_train, X_test, y_train, y_test = train_test_split(X, y, test_size=0.3)
+X, y = make_classification(n_samples=1000, random_state=0)
+X_train, X_test, y_train, y_test = train_test_split(X, y, test_size=0.3, random_state=0)
+y_pred = LogisticRegression().fit(X_train, y_train).predict(X_test)
 
-# Train model
-clf = RandomForestClassifier(random_state=42)
-clf.fit(X_train, y_train)
-y_pred = clf.predict(X_test)
+lr = MCMetrics(y_true=y_test, y_pred=y_pred, model_name="logistic regression", seed=0)
+lr.sample(n=100_000).calculate_metric(["sensitivity", "specificity"])
 
-# Analyze with MCMetrics
-model = MCMetrics(y_true=y_test, y_pred=y_pred, model_name="RandomForest")
-model.sample(n=100_000)
-model.calculate_metric(['sensitivity', 'specificity', 'ppv', 'npv'])
-
-summary = model.get_summary('sensitivity', 'Class 0')
-print(f"Sensitivity: {summary['mean']:.3f} ± {summary['std']:.3f}")
+summary = lr.get_summary("sensitivity", "Class 1")
+print(f"sensitivity: {summary['mean']:.3f} ± {summary['std']:.3f}")
 ```
 
----
+Numeric labels become the class names `'Class 0'`, `'Class 1'`, and so on; string labels are used
+as they are. Pass `class_names`, one per class, to choose your own.
 
-## **Advanced Usage**
-
-### Custom Priors
+The classes are the values that occur in `y_true` or `y_pred`. If a class may be missing, for
+example a rare class in a small test set, list every class with `labels`. Missing classes get a
+zero row and column instead of shifting the others:
 
 ```python
-# Uniform prior (default)
-model = MCMetrics(cm=cm, prior=1)
-
-# Informative prior
-prior_matrix = np.array([[50, 5],
-                         [5, 50]])
-model = MCMetrics(cm=cm, prior=prior_matrix)
+rare = MCMetrics(y_true=[0, 0, 2, 2], y_pred=[0, 2, 2, 2], labels=[0, 1, 2])
+rare.confusion_matrix.shape   # (3, 3)
+rare.class_names              # ['Class 0', 'Class 1', 'Class 2']
 ```
 
-### Custom Credible Intervals
+`labels` must include every value in `y_true` and `y_pred`, and `class_names` must have one name
+per class; otherwise `MCMetrics` raises a `ValueError`.
+
+### Priors
+
+The prior adds pseudo-counts to the confusion matrix. The default, `prior=1`, adds one to every
+cell. Pass a smaller number to weaken it, or a matrix of the same shape as the confusion matrix
+for an informative prior:
 
 ```python
-# 90% CI
-model.calculate_metric('sensitivity', ci=0.90)
-
-# Asymmetric CI
-model.calculate_metric('sensitivity', cil=0.01, ciu=0.95)
+weak = MCMetrics(cm=cm, prior=0.5)
+informed = MCMetrics(cm=cm, prior=np.array([[50, 5],
+                                            [5, 50]]))
 ```
 
-### Multiple Metrics at Once
+One pseudo-count per cell is a flat prior over the cell probabilities, but not over one-vs-rest
+metrics when there are more than two classes: before seeing any data it implies a
+Beta(1, K−1) distribution for sensitivity with K classes. With few test cases per class this
+pulls estimates down noticeably. A perfect 10-class classifier tested on 5 cases per class gets
+a posterior mean sensitivity of 0.40.
+
+### Credible intervals
+
+Intervals are equal-tailed and 95% by default:
 
 ```python
-metrics = [
-    'sensitivity', 'specificity', 'precision', 'recall',
-    'f1_score', 'accuracy', 'balanced_accuracy',
-    'positive_likelihood_ratio', 'negative_likelihood_ratio'
-]
-
-model.sample(n=100_000)
-model.calculate_metric(metrics)
-
-all_results = model.get_results()
+model.calculate_metric("sensitivity", ci=0.90)              # 90% interval
+model.calculate_metric("sensitivity", cil=0.01, ciu=0.95)   # quantiles 0.01 and 0.95
+model.calculate_metric("sensitivity", cil=0.05, ciu=1.0)    # one-sided: 95% lower bound
 ```
 
-### Save and Load Models
+Given alone, `cil` sets `ciu = 1 - cil`, so it must be below 0.5; likewise `ciu` sets
+`cil = 1 - ciu`.
+
+### Metrics and aliases
+
+`calculate_metric()` accepts one name or a list. `list_metrics()` returns every name, including
+aliases:
 
 ```python
-# Save
-model.save('my_analysis.pkl')
+from mcmetrics import list_metrics
 
-# Load
-loaded_model = MCMetrics.load('my_analysis.pkl')
-results = loaded_model.get_results()
+print(len(list_metrics()))   # 46 names for 23 metrics
+model.calculate_metric(["accuracy", "f1_score", "matthews_correlation_coefficient"])
 ```
 
----
-
-## **Cross-Validation**
-
-MCMetrics integrates seamlessly with scikit-learn's cross-validation:
+Aliases are interchangeable. Results are stored under the canonical name, and any alias works as
+a key:
 
 ```python
-from mcmetrics import CVMetrics
-from sklearn.linear_model import LogisticRegression
+model.calculate_metric("recall")
+results = model.get_results()
+results["recall"] is results["sensitivity"]   # True
+```
+
+### More samples, reproducibility and saving
+
+Calling `sample()` again adds to the existing samples and recalculates the metrics already
+calculated. Pass `resample=True` to discard the samples and results and start over:
+
+```python
+model.sample(n=100_000)                 # adds 100,000: 200,000 in total
+model.sample(n=50_000, resample=True)   # discards them and draws 50,000 new ones
+```
+
+With a `seed`, every run gives the same samples, whatever the number of threads (`n_threads`).
+`save()` stores the samples (or streaming summaries), results and random state, so a loaded model
+can keep sampling:
+
+```python
+model.save("analysis.pkl")
+restored = MCMetrics.load("analysis.pkl")   # uses pickle: only load files you trust
+restored.sample(n=100_000)
+```
+
+`sample()` and `calculate_metric()` return the model, so calls can be chained, as in
+`model.sample(n=100_000).calculate_metric("f1_score")`. Used as a context manager,
+`with MCMetrics(...) as model:` releases the samples when the block ends.
+
+### Cross-validation
+
+`CVMetrics` runs a scikit-learn cross-validation and samples a posterior for each fold:
+
+```python
 from sklearn.model_selection import StratifiedKFold
+from mcmetrics import CVMetrics
 
-# Initialize CV with MCMetrics
 cv_model = CVMetrics(
     estimator=LogisticRegression(),
     cv=StratifiedKFold(n_splits=5),
-    n_samples=50_000,  # Posterior samples per fold
-    metrics=['sensitivity', 'specificity', 'precision']
+    n_samples=50_000,                        # posterior samples per fold
+    metrics=["sensitivity", "specificity"],
+    seed=0,
 )
-
-# Fit with cross-validation
 cv_model.fit(X, y)
 
-# Get aggregated results across folds
-agg_results = cv_model.get_results(aggregate=True)
-
-for metric_name, metric_data in agg_results.items():
-    print(f"\n{metric_name}:")
-    for class_name, stats in metric_data.items():
-        print(f"  {class_name}:")
-        print(f"    Mean: {stats['mean']:.3f}")
-        print(f"    Std (within-fold): {stats['std']:.3f}")
-        print(f"    Std (across-folds): {stats['std_across_folds']:.3f}")
-        print(f"    95% CI: [{stats['ci_lower']:.3f}, {stats['ci_upper']:.3f}]")
-
-# Get individual fold results
-fold_0_results = cv_model.get_fold_results(0)
+stats = cv_model.get_results()["sensitivity"]["Class 1"]
+print(f"sensitivity: {stats['mean']:.3f} "
+      f"(95% CI {stats['ci_lower']:.3f} to {stats['ci_upper']:.3f}), "
+      f"SD across folds {stats['std_across_folds']:.3f}")
 ```
 
-### Supported CV Strategies
+The aggregated results pool the folds' posterior samples with equal weight, so `mean`, `std` and
+the interval include both the uncertainty within each fold and the variation between folds.
+`std_across_folds` is the standard deviation of the fold means (NaN with a single split), and
+`fold_means` and `fold_stds` hold the per-fold values. `get_fold_results(i)` returns the results
+of fold `i`.
 
-All scikit-learn cross-validators are supported:
-- `KFold`, `StratifiedKFold`
-- `LeaveOneOut`, `LeavePOut`
-- `ShuffleSplit` (Monte Carlo CV)
-- `TimeSeriesSplit`
-- `GroupKFold`
-- Any custom `BaseCrossValidator`
+Any scikit-learn splitter works, including `KFold`, `ShuffleSplit`, `TimeSeriesSplit`,
+`LeaveOneOut` and group splitters such as `GroupKFold`, which take
+`cv_model.fit(X, y, groups=groups)`. Every fold uses the same classes (all classes in `y`, or
+`labels`), so folds in which a class is missing still line up. With `LeaveOneOut` each fold has a
+single test case, so the per-fold posteriors are wide.
 
----
+### Large runs: memory and streaming modes
 
-## **Large-Scale Sampling**
+All samples stay in RAM, in one of two modes. With the default `storage_mode="auto"`, runs of up to
+10 million samples use memory mode and larger runs use streaming mode. Pass
+`storage_mode="memory"` or `storage_mode="streaming"` to choose.
 
-MCMetrics automatically handles large sample sizes using adaptive storage:
+Memory mode keeps every sample, so any metric can be calculated later. For a 2×2 matrix it needs
+about 32 bytes per sample, plus 16 bytes per sample for each metric calculated. `sample()` warns
+before a run that could need more than about 2 GB, which is about 5 million samples for a 2×2
+matrix with every metric calculated.
 
-### Small Samples (≤ 10M) - Storage Mode
+Streaming mode does not store the samples. It keeps exact running moments and a fine histogram
+for each metric and class, so its memory use does not grow with the number of samples and its
+intervals get more precise as samples are added. Because the samples are not kept, the metrics
+must be named when sampling:
 
 ```python
-model = MCMetrics(cm=cm)
-model.sample(n=1_000_000)  # Stored in RAM
-
-# Full flexibility - calculate any metric
-model.calculate_metric('sensitivity')
-model.calculate_metric('specificity')  # From same samples
+big = MCMetrics(cm=cm, seed=0)
+big.sample(n=20_000_000, metrics=["sensitivity", "specificity"])
+big.is_streaming                 # True
+big.calculate_metric("recall")   # an alias of a tracked metric works
+# big.calculate_metric("f1_score") raises ValueError: f1_score was not tracked
 ```
 
-### Large Samples (> 10M) - Streaming Mode
-
-```python
-model = MCMetrics(cm=cm)
-
-# MUST specify metrics a priori for streaming
-model.sample(n=50_000_000, metrics=['sensitivity', 'specificity', 'precision'])
-
-# Can only calculate pre-specified metrics
-model.calculate_metric('sensitivity')
-
-# This will fail (metric not pre-specified):
-# model.calculate_metric('recall')  # Error!
-```
-
-### Why This Design?
-
-**Streaming mode ensures all metrics are calculated from the SAME samples**, maintaining comparability even at 100M+ sample sizes. This prevents sampling variance from affecting metric comparisons.
-
-### Storage Thresholds (Configurable)
+The thresholds are module constants:
 
 ```python
 from mcmetrics import constants
 
-# Default thresholds
-constants.SAMPLE_THRESHOLD = 10_000_000   # Storage vs streaming
-constants.MEMORY_THRESHOLD = 10_000_000   # RAM vs HDF5
-
-# Customize
-constants.SAMPLE_THRESHOLD = 5_000_000   # Lower threshold
+constants.SAMPLE_THRESHOLD = 10_000_000          # memory or streaming in auto mode
+constants.MEMORY_WARNING_BYTES = 2_000_000_000   # warn above this estimated RAM use
 ```
 
----
+### Plotting
 
-## **List of Metrics**
-
-MCMetrics supports **30+ classification metrics**:
-
-### Primary Metrics
-- `accuracy` - Overall accuracy
-- `sensitivity` / `recall` / `tpr` - True positive rate
-- `specificity` / `tnr` - True negative rate
-- `precision` / `ppv` - Positive predictive value
-- `negative_predictive_value` / `npv` - Negative predictive value
-
-### Derived Metrics
-- `f1_score` / `f1` - Harmonic mean of precision and recall
-- `balanced_accuracy` - Average of sensitivity and specificity
-- `fowlkes_mallows_index` / `fm` - Geometric mean of precision and recall
-- `informedness` - Sensitivity + Specificity - 1
-- `markedness` - Precision + NPV - 1
-- `matthews_correlation_coefficient` / `mcc` - Phi coefficient
-
-### Rate Metrics
-- `false_positive_rate` / `fpr` - Fall-out
-- `false_negative_rate` / `fnr` - Miss rate
-- `false_discovery_rate` / `fdr` - 1 - Precision
-- `false_omission_rate` / `for` - 1 - NPV
-
-### Likelihood Ratios
-- `positive_likelihood_ratio` / `plr` - TPR / FPR
-- `negative_likelihood_ratio` / `nlr` - FNR / TNR
-- `diagnostic_odds_ratio` / `dor` - PLR / NLR
-
-### Prevalence Metrics
-- `prevalence` - P / (P + N)
-- `prevalence_threshold` / `pt` - Critical prevalence value
-- `screening_coefficient` - Sensitivity + Specificity
-
-### Index Metrics
-- `threat_score` / `ts` / `jaccard_index` / `csi` - TP / (TP + FN + FP)
-- `cohens_kappa` / `kappa` - Agreement beyond chance
-
-All metrics support **aliases** for convenience (e.g., `sensitivity` = `recall` = `tpr`).
-
----
-
-## **API Reference**
-
-### MCMetrics Class
+The plotting functions need matplotlib and return its Axes or Figure for further changes. Most
+of them plot posterior samples, so they need a model in memory mode with the metrics they show
+already calculated:
 
 ```python
-MCMetrics(
-    model_name: str = "model",
-    cm: Optional[np.ndarray] = None,
-    y_true: Optional[np.ndarray] = None,
-    y_pred: Optional[np.ndarray] = None,
-    prior: Union[float, int, np.ndarray] = 1,
-    class_names: Optional[List[str]] = None
-)
+from mcmetrics import (plot_ci_width, plot_cv_folds, plot_metric_comparison,
+                       plot_posterior, plot_roc_curve, plot_screening_curve)
+
+model.calculate_metric(["sensitivity", "specificity", "f1_score"])
+lr.calculate_metric("f1_score")
+
+plot_posterior(model, "sensitivity", class_name="positive")      # histogram with interval
+plot_ci_width(model, "sensitivity", class_name="positive")       # width by credible level
+plot_roc_curve(model, class_name="positive")                     # posterior in ROC space
+plot_screening_curve(model, class_name="positive")               # PPV against prevalence
+plot_metric_comparison([model, lr], "f1_score", class_index=1)   # several models
+plot_cv_folds(cv_model)                                          # per-fold intervals
 ```
 
-**Methods:**
-- `sample(n, metrics=None, storage_mode='auto', n_threads=-1)` - Generate posterior samples
-- `calculate_metric(metric, ci=0.95, cil=None, ciu=None)` - Calculate metrics
-- `get_results(metric=None)` - Get calculated results
-- `get_summary(metric, class_name=None)` - Get summary for specific metric/class
-- `save(filepath)` - Save analysis to file
-- `load(filepath)` - Load analysis from file (static method)
-- `close()` - Clean up resources
+The screening curve shows how positive predictive value depends on prevalence, with its credible
+band, and marks the prevalence threshold (Balayla, 2020), below which positive predictive value
+falls quickly:
 
-**Properties:**
-- `n_samples` - Number of generated samples
-- `n_classes` - Number of classes
-- `is_streaming` - Whether in streaming mode
+![Screening curve: positive predictive value against prevalence for a test with 90% observed sensitivity and specificity, with its 95% credible band and the prevalence threshold at about 0.25.](https://raw.githubusercontent.com/cbsither/mcmetrics/main/data/figures/screening_curve.png)
 
-### CVMetrics Class
+## Metrics
 
-```python
-CVMetrics(
-    estimator: BaseEstimator,
-    cv: Optional[BaseCrossValidator] = None,
-    n_samples: int = 100_000,
-    metrics: Optional[Union[str, List[str]]] = None,
-    class_names: Optional[List[str]] = None,
-    n_threads: int = -1
-)
+Every metric is computed one-vs-rest for each class from the true positives (TP), false
+positives (FP), false negatives (FN) and true negatives (TN), with P = TP + FN actual positives
+and N = FP + TN actual negatives.
+
+| Metric | Aliases | Definition |
+|---|---|---|
+| `accuracy` | | (TP + TN) / (P + N) |
+| `sensitivity` | `recall`, `tpr`, `true_positive_rate` | TPR = TP / P |
+| `specificity` | `tnr`, `true_negative_rate` | TNR = TN / N |
+| `precision` | `ppv`, `positive_predictive_value` | PPV = TP / (TP + FP) |
+| `negative_predictive_value` | `npv` | NPV = TN / (TN + FN) |
+| `false_positive_rate` | `fpr` | FPR = FP / N |
+| `false_negative_rate` | `fnr` | FNR = FN / P |
+| `false_discovery_rate` | `fdr` | FDR = FP / (TP + FP) |
+| `false_omission_rate` | `for` | FOR = FN / (TN + FN) |
+| `f1_score` | `f1` | 2·TP / (2·TP + FP + FN) |
+| `balanced_accuracy` | | (TPR + TNR) / 2 |
+| `fowlkes_mallows_index` | `fm` | √(PPV · TPR) |
+| `informedness` | | TPR + TNR − 1 |
+| `markedness` | | PPV + NPV − 1 |
+| `matthews_correlation_coefficient` | `mcc` | √(TPR · TNR · PPV · NPV) − √(FNR · FPR · FOR · FDR) |
+| `cohens_kappa` | `kappa` | 2(TP·TN − FN·FP) / ((TP + FP)(FP + TN) + (TP + FN)(FN + TN)) |
+| `threat_score` | `ts`, `csi`, `jaccard_index` | TP / (TP + FN + FP) |
+| `positive_likelihood_ratio` | `plr` | TPR / FPR |
+| `negative_likelihood_ratio` | `nlr` | FNR / TNR |
+| `diagnostic_odds_ratio` | `dor` | PLR / NLR |
+| `prevalence` | | P / (P + N) |
+| `prevalence_threshold` | `pt` | (√(TPR · FPR) − FPR) / (TPR − FPR) |
+| `screening_coefficient` | | TPR + TNR |
+
+## How it works
+
+The confusion matrix is treated as a multinomial sample from the population's cell
+probabilities. With a Dirichlet prior (the `prior` pseudo-counts), the posterior of those
+probabilities is Dirichlet(counts + prior). Each posterior draw gives a plausible confusion
+matrix, each metric is computed for every draw, and the mean, standard deviation, mode and
+quantiles of the results summarize the metric's posterior.
+
+The results describe the population the test set was drawn from, so they assume:
+
+- The test cases are a random sample from that population and independent of each other.
+- The class proportions in the test set match the population's. Sensitivity and specificity do
+  not depend on prevalence, but precision, negative predictive value and accuracy do; the
+  screening curve shows how precision changes with prevalence.
+- The prior is chosen deliberately. With few cases per class it shapes the results (see
+  [Priors](#priors)).
+
+### References
+
+- Balayla, J. (2020). Prevalence threshold (φe) and the geometry of screening curves. *PLoS ONE*,
+  15(10), e0240215. https://doi.org/10.1371/journal.pone.0240215
+
+## API summary
+
+`MCMetrics(model_name="model", cm=None, y_true=None, y_pred=None, prior=1, class_names=None, labels=None, seed=None)`
+
+| Method or attribute | Description |
+|---|---|
+| `sample(n, metrics=None, storage_mode="auto", n_threads=None, resample=False)` | Draw posterior samples, or add to them; returns the model |
+| `calculate_metric(metric, ci=None, cil=None, ciu=None)` | Summarize one or more metrics, with 95% intervals by default; returns the model |
+| `get_results(metric=None)` | Results keyed by metric, class and statistic |
+| `get_summary(metric, class_name=None)` | Statistics for one metric and class |
+| `save(path)`, `MCMetrics.load(path)` | Save or load a model with pickle |
+| `close()` | Release the samples; results stay available |
+| `confusion_matrix`, `class_names`, `n_classes`, `n_samples`, `is_streaming` | Model state |
+
+`CVMetrics(estimator, cv=None, n_samples=100_000, metrics=None, class_names=None, n_threads=None, prior=1, labels=None, seed=None)`
+
+| Method | Description |
+|---|---|
+| `fit(X, y, ci=None, groups=None)` | Cross-validate and sample each fold's posterior; returns the object |
+| `get_results(aggregate=True)` | Pooled results, or a list of per-fold results |
+| `get_fold_results(fold)` | Results of one fold |
+| `get_fold_models()` | The `MCMetrics` model of each fold |
+| `summary()` | Mean, standard deviations and interval for each metric and class |
+
+`cv=None` uses 5-fold stratified cross-validation, and `n_threads=None` uses all CPU cores but
+one. The docstrings, for example `help(MCMetrics.sample)`, describe every argument.
+
+## Upgrading from 0.1.x
+
+Version 1.0 changed the API. The
+[changelog](https://github.com/cbsither/mcmetrics/blob/main/CHANGELOG.md#upgrading-from-01x)
+maps the 0.1.x methods to their replacements.
+
+## Development
+
+```bash
+git clone https://github.com/cbsither/mcmetrics.git
+cd mcmetrics
+uv sync --extra dev --extra plotting   # or: pip install -e ".[dev,plotting]"
+make check                             # lint, type-check and test
 ```
 
-**Methods:**
-- `fit(X, y, ci=0.95)` - Fit with cross-validation
-- `get_results(aggregate=True)` - Get aggregated or individual results
-- `get_fold_results(fold)` - Get specific fold results
-- `get_fold_models()` - Get MCMetrics instances for all folds
-- `summary()` - Get concise summary
+Report bugs and ask questions in [GitHub Issues](https://github.com/cbsither/mcmetrics/issues).
+Pull requests are welcome; please run `make check` before opening one. The README figures are
+generated by `data/figures/make_figures.py`.
 
----
+## Citation
 
-## **Migration from 0.1.x**
+If you use MCMetrics in your research, please cite it. The citation details are in
+[CITATION.cff](https://github.com/cbsither/mcmetrics/blob/main/CITATION.cff), and on GitHub the
+"Cite this repository" button gives them in APA and BibTeX formats.
 
-Version 1.0 introduces breaking API changes for better usability:
+## License
 
-### Old API (0.1.x)
-```python
-mc = MCMetrics(model_name="model", data=cm)
-mc.sampler(n=100_000)
-mc.calculate_metric(metric='sensitivity', averaging=None)
-mean_dict = mc.calc_mean(metric='sensitivity')
-ci = mc.calculate_ci(metric='sensitivity', ci=0.95)
-```
-
-### New API (1.0)
-```python
-model = MCMetrics(cm=cm, model_name="model")
-model.sample(n=100_000)
-model.calculate_metric('sensitivity')
-results = model.get_results('sensitivity')
-# Access: results['sensitivity']['Class 0']['mean']
-#         results['sensitivity']['Class 0']['ci_lower']
-```
-
-### Key Changes
-- `data` → `cm`
-- `sampler()` → `sample()`
-- `calc_mean/calc_std()` → `get_results()` (unified interface)
-- No `averaging` parameter (handled automatically)
-- Results in nested dict format (more structured)
-
----
-
-## **Contributing**
-
-Contributions are welcome! Please feel free to submit a Pull Request.
-
----
-
-## **License**
-
-This project is licensed under the MIT License - see the [LICENSE](LICENSE) file for details.
-
----
-
-## **Citation**
-
-If you use MCMetrics in your research, please cite:
-
-```bibtex
-@software{mcmetrics2025,
-  author = {Sither, Charlie},
-  title = {Monte Carlo Metrics: Bayesian Uncertainty Quantification for ML Classification Metrics},
-  year = {2025},
-  url = {https://github.com/cbsither/mcmetrics},
-  version = {1.0.1}
-}
-```
-
----
-
-## **Contact**
-
-**Author:** Charlie Sither
-**Email:** toxorhynchitini@gmail.com
-**GitHub:** https://github.com/cbsither/mcmetrics
-
----
-
-**⭐ If you find MCMetrics useful, please star the repository!**
+MCMetrics is written by Charlie Sither and released under the
+[MIT License](https://github.com/cbsither/mcmetrics/blob/main/LICENSE).

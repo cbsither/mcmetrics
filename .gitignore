@@ -3,8 +3,15 @@ mcmetrics/_main_old.py
 /.venv
 /mcmetrics.egg-info
 /tests/__pycache__
-_Readme_Old.md
 /build
 /dist
 /mcmetrics/__pycache__
 mcmetrics-*/
+.pytest_cache/
+*.tmp.*
+*.pyc
+.coverage
+.mypy_cache/
+.ruff_cache/
+.vscode/
+.claude/settings.local.json

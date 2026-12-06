@@ -8,7 +8,7 @@ The notebooks are organized in a logical progression from basic to advanced:
 
 ### Foundational (Start Here)
 
-1. **[01_basic_confusion_matrix.ipynb](01_basic_confusion_matrix.ipynb)** ⭐
+1. **[01_basic_confusion_matrix.ipynb](01_basic_confusion_matrix.ipynb)**
    - **Duration**: 5-10 minutes
    - **Topics**:
      - Working directly with confusion matrices
@@ -16,7 +16,7 @@ The notebooks are organized in a logical progression from basic to advanced:
      - Visualizing uncertainty distributions
    - **Best for**: Understanding the core concept of Bayesian metric uncertainty
 
-2. **[02_from_predictions.ipynb](02_from_predictions.ipynb)** ⭐
+2. **[02_from_predictions.ipynb](02_from_predictions.ipynb)**
    - **Duration**: 10-15 minutes
    - **Topics**:
      - Creating confusion matrices from predictions
@@ -39,7 +39,7 @@ The notebooks are organized in a logical progression from basic to advanced:
 4. **[04_all_metrics.ipynb](04_all_metrics.ipynb)**
    - **Duration**: 20-25 minutes
    - **Topics**:
-     - Complete reference of 30+ metrics
+     - Complete reference of all 23 metrics (and their aliases)
      - Basic metrics (sensitivity, specificity, accuracy)
      - Derived metrics (F1, balanced accuracy)
      - Likelihood ratios and specialized metrics
@@ -84,7 +84,7 @@ The notebooks are organized in a logical progression from basic to advanced:
      - Two-mode operation (Storage vs. Streaming)
      - Storage mode (≤10M samples): flexible metric selection
      - Streaming mode (>10M samples): pre-specified metrics
-     - Automatic backend selection (RAM, HDF5, Streaming)
+     - Automatic mode selection and the memory use of each mode
      - Performance characteristics and benchmarks
      - Best practices for large-scale analysis
    - **Best for**: Scaling to millions or billions of samples
@@ -130,12 +130,12 @@ MCMetrics uses Dirichlet posterior sampling from confusion matrices to generate 
 - **Comparable metrics** (all from the same posterior samples)
 
 ### Two-Mode Operation
-- **Storage Mode (≤10M samples)**: Store samples in RAM/HDF5, calculate any metrics
-- **Streaming Mode (>10M samples)**: Online computation, specify metrics upfront
+- **Storage Mode (≤10M samples)**: Keep every sample in RAM, calculate any metrics
+- **Streaming Mode (>10M samples)**: Online computation in fixed memory, specify metrics upfront
 
 ### Priors
-- **Default (α=1)**: Uniform distribution, no preference
-- **Custom scalars (α>1)**: Stronger belief in observed data
+- **Default (α=1)**: One pseudo-count per cell (flat over the cell probabilities)
+- **Larger scalars (α>1)**: Pull estimates toward equal cell probabilities, so the observed data weigh less; smaller values (α<1) let the data weigh more
 - **Array priors**: Domain-specific beliefs about confusion matrix entries
 
 ## Example Workflows
@@ -184,7 +184,7 @@ model.calculate_metric(['accuracy', 'sensitivity', 'specificity'])
 
 ### Prerequisites
 ```bash
-pip install jupyter numpy scikit-learn matplotlib pandas scipy h5py
+pip install jupyter numpy scikit-learn matplotlib pandas scipy
 ```
 
 ### Start Jupyter
@@ -203,14 +203,14 @@ Then open any notebook and run cells sequentially.
   pip install -e ..
   ```
 
-**"ModuleNotFoundError: No module named 'h5py'"**
-- Install HDF5:
+**"ModuleNotFoundError: No module named 'pandas'" (or 'scipy')**
+- Only notebooks 04 and 07 need pandas, and 07 needs scipy:
   ```bash
-  pip install h5py
+  pip install pandas scipy
   ```
 
 **Memory issues with large samples**
-- Use streaming mode for samples >10M
+- Use streaming mode (`storage_mode='streaming'` with `metrics=[...]`); its memory use does not grow with the number of samples
 - Reduce sample size for exploration
 - Use fewer metrics
 
@@ -223,12 +223,12 @@ Then open any notebook and run cells sequentially.
 ## Notebook Features
 
 All notebooks include:
-- ✅ Clear explanations and comments
-- ✅ Executable code examples
-- ✅ Visualizations (plots, tables)
-- ✅ Key takeaways and summary
-- ✅ Links to related notebooks
-- ✅ Best practices and recommendations
+- Clear explanations and comments
+- Executable code examples
+- Visualizations (plots, tables)
+- Key takeaways and summary
+- Links to related notebooks
+- Best practices and recommendations
 
 ## Contributing
 
