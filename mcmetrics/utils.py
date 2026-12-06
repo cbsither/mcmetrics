@@ -14,18 +14,18 @@ import numpy as np
 from mcmetrics import constants
 
 __all__ = [
-    'validate_confusion_matrix',
-    'validate_prior',
-    'validate_sample_size',
-    'validate_class_names',
-    'validate_labels',
-    'default_class_names',
-    'calculate_ci_bounds',
-    'get_optimal_thread_count',
-    'smooth_histogram',
-    'histogram_mode',
-    'summarize_samples',
-    'validate_metrics_list',
+    "validate_confusion_matrix",
+    "validate_prior",
+    "validate_sample_size",
+    "validate_class_names",
+    "validate_labels",
+    "default_class_names",
+    "calculate_ci_bounds",
+    "get_optimal_thread_count",
+    "smooth_histogram",
+    "histogram_mode",
+    "summarize_samples",
+    "validate_metrics_list",
 ]
 
 
@@ -39,14 +39,10 @@ def validate_confusion_matrix(cm: np.ndarray) -> None:
         ValueError: If confusion matrix is invalid.
     """
     if cm.ndim != 2:
-        raise ValueError(
-            f"Confusion matrix must be 2-dimensional, got {cm.ndim} dimensions"
-        )
+        raise ValueError(f"Confusion matrix must be 2-dimensional, got {cm.ndim} dimensions")
 
     if cm.shape[0] != cm.shape[1]:
-        raise ValueError(
-            f"Confusion matrix must be square, got shape {cm.shape}"
-        )
+        raise ValueError(f"Confusion matrix must be square, got shape {cm.shape}")
 
     if cm.shape[0] < 2:
         raise ValueError(
@@ -65,8 +61,7 @@ def validate_confusion_matrix(cm: np.ndarray) -> None:
         raise ValueError("Confusion matrix cannot be all zeros")
 
 
-def validate_prior(prior: float | int | np.ndarray | list,
-                   cm_shape: tuple[int, ...]) -> np.ndarray:
+def validate_prior(prior: float | int | np.ndarray | list, cm_shape: tuple[int, ...]) -> np.ndarray:
     """Validate and convert prior to array format.
 
     Args:
@@ -91,9 +86,7 @@ def validate_prior(prior: float | int | np.ndarray | list,
         if not np.isfinite(value) or value <= 0:
             raise ValueError(f"Prior must be a positive finite number, got {prior}")
         if value > constants.MAX_PRIOR_VALUE:
-            raise ValueError(
-                f"Prior value {prior} exceeds maximum {constants.MAX_PRIOR_VALUE}"
-            )
+            raise ValueError(f"Prior value {prior} exceeds maximum {constants.MAX_PRIOR_VALUE}")
         return np.full(cm_shape, value)
 
     if isinstance(prior, (list, tuple, np.ndarray)):
@@ -103,25 +96,20 @@ def validate_prior(prior: float | int | np.ndarray | list,
             raise ValueError(
                 f"Prior must be a number or an array of shape {tuple(cm_shape)}"
             ) from None
-        if raw.dtype.kind not in 'iuf':
+        if raw.dtype.kind not in "iuf":
             raise TypeError(f"Prior array must contain numbers, got dtype {raw.dtype}")
         arr = raw.astype(float)  # always a new array
         if arr.shape != tuple(cm_shape):
             raise ValueError(
-                f"Prior array shape {arr.shape} must match "
-                f"confusion matrix shape {tuple(cm_shape)}"
+                f"Prior array shape {arr.shape} must match confusion matrix shape {tuple(cm_shape)}"
             )
         if not np.all(np.isfinite(arr)) or np.any(arr <= 0):
             raise ValueError("All prior values must be positive finite numbers")
         if np.any(arr > constants.MAX_PRIOR_VALUE):
-            raise ValueError(
-                f"Prior values exceed maximum {constants.MAX_PRIOR_VALUE}"
-            )
+            raise ValueError(f"Prior values exceed maximum {constants.MAX_PRIOR_VALUE}")
         return arr
 
-    raise TypeError(
-        f"Prior must be a number or numpy array, got {type(prior)}"
-    )
+    raise TypeError(f"Prior must be a number or numpy array, got {type(prior)}")
 
 
 def validate_sample_size(n: Any) -> int:
@@ -150,20 +138,15 @@ def validate_sample_size(n: Any) -> int:
         raise TypeError(f"Sample size must be integer, got {n!r} ({type(n).__name__})")
 
     if size < constants.MIN_SAMPLE_SIZE:
-        raise ValueError(
-            f"Sample size {size} below minimum {constants.MIN_SAMPLE_SIZE}"
-        )
+        raise ValueError(f"Sample size {size} below minimum {constants.MIN_SAMPLE_SIZE}")
 
     if size > constants.MAX_SAMPLE_SIZE:
-        raise ValueError(
-            f"Sample size {size:,} exceeds maximum {constants.MAX_SAMPLE_SIZE:,}"
-        )
+        raise ValueError(f"Sample size {size:,} exceeds maximum {constants.MAX_SAMPLE_SIZE:,}")
 
     return size
 
 
-def validate_class_names(class_names: list,
-                         matrix_size: int) -> None:
+def validate_class_names(class_names: list, matrix_size: int) -> None:
     """Validate class names list.
 
     Args:
@@ -175,9 +158,7 @@ def validate_class_names(class_names: list,
         ValueError: If class names are invalid.
     """
     if not isinstance(class_names, list):
-        raise TypeError(
-            f"Class names must be list, got {type(class_names)}"
-        )
+        raise TypeError(f"Class names must be list, got {type(class_names)}")
 
     if not all(isinstance(name, str) for name in class_names):
         raise ValueError("All class names must be strings")
@@ -207,9 +188,7 @@ def validate_labels(labels: Any) -> list:
         ValueError: If labels is empty or has duplicates.
     """
     if isinstance(labels, (str, bytes)) or not isinstance(labels, Iterable):
-        raise TypeError(
-            f"labels must be a list or array of class labels, got {type(labels)}"
-        )
+        raise TypeError(f"labels must be a list or array of class labels, got {type(labels)}")
     # A list keeps each label's own type (np.asarray would turn [1, 'a'] into
     # strings); numpy scalars become the equivalent Python values.
     result: list = [label.item() if isinstance(label, np.generic) else label for label in labels]
@@ -247,9 +226,9 @@ def _check_quantile_level(value: Any, name: str) -> float:
     return level
 
 
-def calculate_ci_bounds(ci: float,
-                        cil: float | None = None,
-                        ciu: float | None = None) -> tuple[float, float]:
+def calculate_ci_bounds(
+    ci: float, cil: float | None = None, ciu: float | None = None
+) -> tuple[float, float]:
     """Calculate credible interval bounds.
 
     Converts CI level to lower and upper quantile bounds. Supports both
@@ -316,15 +295,11 @@ def calculate_ci_bounds(ci: float,
     lower = _check_quantile_level(cil, "cil")
     upper = _check_quantile_level(ciu, "ciu")
     if not lower < upper:
-        raise ValueError(
-            f"CI bounds must satisfy 0 <= cil < ciu <= 1, "
-            f"got cil={cil}, ciu={ciu}"
-        )
+        raise ValueError(f"CI bounds must satisfy 0 <= cil < ciu <= 1, got cil={cil}, ciu={ciu}")
     return lower, upper
 
 
-def get_optimal_thread_count(n_samples: int,
-                             requested_threads: int = -1) -> int:
+def get_optimal_thread_count(n_samples: int, requested_threads: int = -1) -> int:
     """Determine optimal number of threads for parallel processing.
 
     Args:
@@ -338,9 +313,11 @@ def get_optimal_thread_count(n_samples: int,
     Raises:
         ValueError: If ``requested_threads`` is not an int >= -1.
     """
-    if (isinstance(requested_threads, bool)
-            or not isinstance(requested_threads, numbers.Integral)
-            or requested_threads < -1):
+    if (
+        isinstance(requested_threads, bool)
+        or not isinstance(requested_threads, numbers.Integral)
+        or requested_threads < -1
+    ):
         raise ValueError(
             "n_threads must be -1 (CPU count - 1), 0 (all CPUs) or a positive "
             f"integer, got {requested_threads!r}"
@@ -373,9 +350,7 @@ def _savgol_coeffs(window: int, polyorder: int) -> np.ndarray:
     return coeffs
 
 
-def smooth_histogram(hist: np.ndarray,
-                     window: int = 51,
-                     polyorder: int = 3) -> np.ndarray:
+def smooth_histogram(hist: np.ndarray, window: int = 51, polyorder: int = 3) -> np.ndarray:
     """Smooth histogram counts with a Savitzky-Golay filter.
 
     Pure numpy; gives the same result as
@@ -401,15 +376,15 @@ def smooth_histogram(hist: np.ndarray,
         return hist.copy()
 
     coeffs = _savgol_coeffs(window, polyorder)
-    smoothed = np.convolve(hist, coeffs[::-1], mode='same')
+    smoothed = np.convolve(hist, coeffs[::-1], mode="same")
 
     # Edges: evaluate the polynomial fitted to the first/last `window` points.
     half = window // 2
     positions = np.arange(window, dtype=float)
     left = np.polyfit(positions, hist[:window], polyorder)
     smoothed[:half] = np.polyval(left, positions[:half])
-    right = np.polyfit(positions, hist[n - window:], polyorder)
-    smoothed[n - half:] = np.polyval(right, positions[window - half:])
+    right = np.polyfit(positions, hist[n - window :], polyorder)
+    smoothed[n - half :] = np.polyval(right, positions[window - half :])
     return smoothed
 
 
@@ -453,7 +428,7 @@ def mode_from_log_histogram(counts: np.ndarray, log_edges: np.ndarray) -> float:
     )
     centers = (log_edges[:-1] + log_edges[1:]) / 2
     eligible = smoothed >= 0.01 * smoothed.max()
-    with np.errstate(over='ignore', under='ignore'):
+    with np.errstate(over="ignore", under="ignore"):
         density = np.where(eligible, smoothed * np.exp(-(centers - centers[0])), -np.inf)
     return float(np.exp(centers[int(np.argmax(density))]))
 
@@ -484,7 +459,7 @@ def histogram_mode(values: np.ndarray, log_scale: bool = False) -> float:
                 return mode_from_log_histogram(counts, edges)
             return float(positive[0])
     if len(values) == 0:
-        return float('nan')
+        return float("nan")
     lo, hi = float(np.min(values)), float(np.max(values))
     if len(values) == 1 or lo == hi:
         return lo
@@ -492,9 +467,7 @@ def histogram_mode(values: np.ndarray, log_scale: bool = False) -> float:
     return mode_from_histogram(counts, edges)
 
 
-def moments_with_inf(finite: np.ndarray,
-                     n_posinf: int,
-                     n_neginf: int) -> tuple[float, float]:
+def moments_with_inf(finite: np.ndarray, n_posinf: int, n_neginf: int) -> tuple[float, float]:
     """Mean and standard deviation (ddof=1) of samples that may include ±inf.
 
     Any infinite sample makes the mean infinite and the standard deviation
@@ -509,16 +482,16 @@ def moments_with_inf(finite: np.ndarray,
         Tuple of (mean, std).
     """
     if n_posinf and n_neginf:
-        return float('nan'), float('nan')
+        return float("nan"), float("nan")
     if n_posinf:
-        return float('inf'), float('inf')
+        return float("inf"), float("inf")
     if n_neginf:
-        return float('-inf'), float('inf')
+        return float("-inf"), float("inf")
     if len(finite) == 0:
-        return float('nan'), float('nan')
-    with np.errstate(over='ignore', invalid='ignore'):
+        return float("nan"), float("nan")
+    with np.errstate(over="ignore", invalid="ignore"):
         mean = float(np.mean(finite))
-        std = float(np.std(finite, ddof=1)) if len(finite) > 1 else float('nan')
+        std = float(np.std(finite, ddof=1)) if len(finite) > 1 else float("nan")
     return mean, std
 
 
@@ -540,10 +513,9 @@ def quantile_rank_position(q: float, n_valid: int, n_neginf: int) -> float:
     return q * (n_valid - 1) - n_neginf
 
 
-def quantiles_with_inf(finite: np.ndarray,
-                       n_posinf: int,
-                       n_neginf: int,
-                       levels: Sequence[float]) -> list[float]:
+def quantiles_with_inf(
+    finite: np.ndarray, n_posinf: int, n_neginf: int, levels: Sequence[float]
+) -> list[float]:
     """Quantiles (linear interpolation) of samples that may include ±inf.
 
     Gives the values ``np.quantile`` would give, except that interpolating
@@ -561,7 +533,7 @@ def quantiles_with_inf(finite: np.ndarray,
     n_fin = len(finite)
     n_valid = n_fin + n_posinf + n_neginf
     if n_valid == 0:
-        return [float('nan')] * len(levels)
+        return [float("nan")] * len(levels)
     if n_posinf == 0 and n_neginf == 0:
         return [float(v) for v in np.quantile(finite, levels)]
 
@@ -569,9 +541,9 @@ def quantiles_with_inf(finite: np.ndarray,
     for q in levels:
         pos = quantile_rank_position(q, n_valid, n_neginf)
         if pos < 0:
-            results.append(float('-inf'))
+            results.append(float("-inf"))
         elif pos > n_fin - 1:
-            results.append(float('inf'))
+            results.append(float("inf"))
         elif n_fin == 1:
             results.append(float(finite[0]))
         else:
@@ -579,10 +551,9 @@ def quantiles_with_inf(finite: np.ndarray,
     return results
 
 
-def summarize_samples(values: np.ndarray,
-                      cil: float,
-                      ciu: float,
-                      log_scale: bool = False) -> tuple[dict[str, float], int]:
+def summarize_samples(
+    values: np.ndarray, cil: float, ciu: float, log_scale: bool = False
+) -> tuple[dict[str, float], int]:
     """Summary statistics of posterior samples of one metric.
 
     NaN samples (undefined metric values) are left out. Infinite samples are
@@ -616,11 +587,11 @@ def summarize_samples(values: np.ndarray,
     ci_lower, ci_upper = quantiles_with_inf(finite, n_posinf, n_neginf, [cil, ciu])
 
     stats = {
-        'mean': mean,
-        'std': std,
-        'mode': histogram_mode(finite, log_scale=log_scale),
-        'ci_lower': ci_lower,
-        'ci_upper': ci_upper,
+        "mean": mean,
+        "std": std,
+        "mode": histogram_mode(finite, log_scale=log_scale),
+        "ci_lower": ci_lower,
+        "ci_upper": ci_upper,
     }
     return stats, n_nan
 
@@ -648,6 +619,4 @@ def validate_metrics_list(metrics: str | Sequence[str]) -> list[str]:
             raise ValueError("At least one metric must be given")
         return list(metrics)
 
-    raise TypeError(
-        f"Metrics must be string or list of strings, got {type(metrics)}"
-    )
+    raise TypeError(f"Metrics must be string or list of strings, got {type(metrics)}")

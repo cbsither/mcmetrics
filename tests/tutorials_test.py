@@ -51,8 +51,10 @@ def test_tutorial_runs_and_prints_its_saved_output(notebook, tmp_path, monkeypat
                     continue
                 printed = io.StringIO()
                 with contextlib.redirect_stdout(printed):
-                    exec(compile("".join(cell["source"]), f"{notebook.name} cell {number}",
-                                 "exec"), namespace)
+                    exec(
+                        compile("".join(cell["source"]), f"{notebook.name} cell {number}", "exec"),
+                        namespace,
+                    )
                 if "nbval-ignore-output" not in cell["metadata"].get("tags", []):
                     assert printed.getvalue() == saved_stdout(cell), (
                         f"{notebook.name} cell {number} printed something other than its saved output"

@@ -21,7 +21,7 @@ def test_sampled_matrices_have_the_dirichlet_mean():
     storage = InMemoryStorage((2, 2))
     sampler.generate(200_000, storage)
     alpha = CM + 1.0
-    expected = alpha / alpha.sum() * CM.sum()   # samples are on the scale of the counts
+    expected = alpha / alpha.sum() * CM.sum()  # samples are on the scale of the counts
     np.testing.assert_allclose(storage.get_samples().mean(axis=0), expected, rtol=0.01)
 
 
@@ -34,9 +34,9 @@ def test_metric_posteriors_are_the_exact_beta_distributions(mode):
 
     # With a prior of 1 per cell, these ratios of two cells are Beta-distributed.
     expected = {
-        "sensitivity": stats.beta(45 + 1, 5 + 1),    # TP, FN of 'positive'
-        "precision": stats.beta(45 + 1, 10 + 1),     # TP, FP
-        "specificity": stats.beta(90 + 1, 10 + 1),   # TN, FP
+        "sensitivity": stats.beta(45 + 1, 5 + 1),  # TP, FN of 'positive'
+        "precision": stats.beta(45 + 1, 10 + 1),  # TP, FP
+        "specificity": stats.beta(90 + 1, 10 + 1),  # TN, FP
     }
     for metric, dist in expected.items():
         summary = model.get_summary(metric, "positive")

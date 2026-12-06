@@ -19,10 +19,10 @@ from mcmetrics import constants, utils
 from mcmetrics.metrics import MetricsCalculator
 
 __all__ = [
-    'SampleStorage',
-    'InMemoryStorage',
-    'StreamingStorage',
-    'StorageFactory',
+    "SampleStorage",
+    "InMemoryStorage",
+    "StreamingStorage",
+    "StorageFactory",
 ]
 
 
@@ -49,9 +49,7 @@ class SampleStorage(ABC):
         """
 
     @abstractmethod
-    def get_samples(self,
-                    start: int | None = None,
-                    end: int | None = None) -> np.ndarray:
+    def get_samples(self, start: int | None = None, end: int | None = None) -> np.ndarray:
         """Retrieve stored samples.
 
         Args:
@@ -128,9 +126,7 @@ class InMemoryStorage(SampleStorage):
         self._chunks.append(samples)
         self._sample_count += samples.shape[0]
 
-    def get_samples(self,
-                    start: int | None = None,
-                    end: int | None = None) -> np.ndarray:
+    def get_samples(self, start: int | None = None, end: int | None = None) -> np.ndarray:
         """Retrieve samples from memory.
 
         Args:
@@ -193,24 +189,29 @@ class _MetricAccumulator:
     and widened if later values fall outside it.
     """
 
-    def __init__(self, n_classes: int, n_bins: int,
-                 bounds: tuple[float, float] = (0.0, 1.0), log_mode: bool = False):
+    def __init__(
+        self,
+        n_classes: int,
+        n_bins: int,
+        bounds: tuple[float, float] = (0.0, 1.0),
+        log_mode: bool = False,
+    ):
         self.n_bins = n_bins
         self.lower, self.upper = float(bounds[0]), float(bounds[1])
-        self.log_mode = log_mode                            # mode on a log scale
-        self.count = np.zeros(n_classes, dtype=np.int64)   # finite values
+        self.log_mode = log_mode  # mode on a log scale
+        self.count = np.zeros(n_classes, dtype=np.int64)  # finite values
         self.mean = np.zeros(n_classes)
         self.m2 = np.zeros(n_classes)
         self.n_nan = np.zeros(n_classes, dtype=np.int64)
         self.n_posinf = np.zeros(n_classes, dtype=np.int64)
         self.n_neginf = np.zeros(n_classes, dtype=np.int64)
-        self.n_low = np.zeros(n_classes, dtype=np.int64)   # finite values at/below the lower bound
+        self.n_low = np.zeros(n_classes, dtype=np.int64)  # finite values at/below the lower bound
         self.n_high = np.zeros(n_classes, dtype=np.int64)  # finite values at/above the upper bound
-        self.vmin = np.full(n_classes, np.inf)              # finite values
+        self.vmin = np.full(n_classes, np.inf)  # finite values
         self.vmax = np.full(n_classes, -np.inf)
-        self.hmin = np.full(n_classes, np.inf)              # values in the histogram
+        self.hmin = np.full(n_classes, np.inf)  # values in the histogram
         self.hmax = np.full(n_classes, -np.inf)
-        self.lo = np.full(n_classes, np.nan)                # histogram range (binning scale)
+        self.lo = np.full(n_classes, np.nan)  # histogram range (binning scale)
         self.width = np.full(n_classes, np.nan)
         # Column 0: below range, 1..n_bins: bins, n_bins + 1: above range.
         # Counts are floats because widening the range redistributes them.
@@ -221,7 +222,7 @@ class _MetricAccumulator:
     def _to_scale(self, values: Any) -> np.ndarray:
         """Binning scale: logit within (lower, upper), or log(x - lower)."""
         values = np.asarray(values, dtype=float)
-        with np.errstate(divide='ignore', invalid='ignore'):
+        with np.errstate(divide="ignore", invalid="ignore"):
             scaled = np.log(values - self.lower)
             if np.isfinite(self.upper):
                 scaled = scaled - np.log(self.upper - values)
@@ -231,9 +232,10 @@ class _MetricAccumulator:
         scaled = np.asarray(scaled, dtype=float)
         if not np.isfinite(self.upper):
             return self.lower + np.exp(scaled)
-        with np.errstate(over='ignore', invalid='ignore'):
-            share = np.where(scaled >= 0, 1.0 / (1.0 + np.exp(-scaled)),
-                             np.exp(scaled) / (1.0 + np.exp(scaled)))
+        with np.errstate(over="ignore", invalid="ignore"):
+            share = np.where(
+                scaled >= 0, 1.0 / (1.0 + np.exp(-scaled)), np.exp(scaled) / (1.0 + np.exp(scaled))
+            )
         return self.lower + (self.upper - self.lower) * share
 
     # -- updating -----------------------------------------------------------
@@ -242,7 +244,7 @@ class _MetricAccumulator:
         """Add a batch of metric values with shape (n_classes, n)."""
         # Astronomically large finite ratios may overflow the moments to inf;
         # that is the right answer, so the warnings are not useful.
-        with np.errstate(over='ignore', invalid='ignore'):
+        with np.errstate(over="ignore", invalid="ignore"):
             self._update(values)
 
     def _update(self, values: np.ndarray) -> None:
@@ -267,14 +269,16 @@ class _MetricAccumulator:
         dev = fvals - mean_b[:, np.newaxis]
         if not all_finite:
             dev[~finite] = 0.0
-        m2_b = np.einsum('ij,ij->i', dev, dev)
+        m2_b = np.einsum("ij,ij->i", dev, dev)
 
         count_ab = self.count + count_b
         safe_ab = np.maximum(count_ab, 1)
         delta = mean_b - self.mean
         self.mean = self.mean + delta * count_b / safe_ab
-        self.m2 = self.m2 + m2_b + np.where(
-            self.count > 0, delta ** 2 * self.count * count_b / safe_ab, 0.0
+        self.m2 = (
+            self.m2
+            + m2_b
+            + np.where(self.count > 0, delta**2 * self.count * count_b / safe_ab, 0.0)
         )
         self.count = count_ab
 
@@ -283,10 +287,19 @@ class _MetricAccumulator:
 
         self._update_histogram(values, finite, all_finite, batch_min, batch_max)
 
-    def _update_histogram(self, values: np.ndarray, finite: np.ndarray, all_finite: bool,
-                          batch_min: np.ndarray, batch_max: np.ndarray) -> None:
-        all_in = (all_finite and float(batch_min.min()) > self.lower
-                  and float(batch_max.max()) < self.upper)
+    def _update_histogram(
+        self,
+        values: np.ndarray,
+        finite: np.ndarray,
+        all_finite: bool,
+        batch_min: np.ndarray,
+        batch_max: np.ndarray,
+    ) -> None:
+        all_in = (
+            all_finite
+            and float(batch_min.min()) > self.lower
+            and float(batch_max.max()) < self.upper
+        )
         if all_in:
             in_hist = finite
             h_lo, h_hi = batch_min, batch_max
@@ -320,7 +333,7 @@ class _MetricAccumulator:
 
         n_cols = n_bins + 3  # extra column collects values that are not binned
         n_classes = values.shape[0]
-        with np.errstate(invalid='ignore', over='ignore', divide='ignore'):
+        with np.errstate(invalid="ignore", over="ignore", divide="ignore"):
             idx = (scaled - self.lo[:, np.newaxis]) / self.width[:, np.newaxis]
             np.floor(idx, out=idx)
         idx += 1.0
@@ -330,7 +343,7 @@ class _MetricAccumulator:
         flat = idx.astype(np.int64)
         flat += (np.arange(n_classes) * n_cols)[:, np.newaxis]
         counts = np.bincount(flat.ravel(), minlength=n_classes * n_cols)
-        self.hist += counts.reshape(n_classes, n_cols)[:, :n_bins + 2]
+        self.hist += counts.reshape(n_classes, n_cols)[:, : n_bins + 2]
 
     def _set_range(self, j: int, t_min: float, t_max: float) -> None:
         """Bins covering [t_min, t_max] with a 50% margin on each side."""
@@ -350,7 +363,7 @@ class _MetricAccumulator:
         inner = self.lo[j] + self.width[j] * np.arange(self.n_bins + 1)
         new_cum = np.interp(inner, edges, cum)
         self.hist[j, 0] = new_cum[0]
-        self.hist[j, 1:self.n_bins + 1] = np.diff(new_cum)
+        self.hist[j, 1 : self.n_bins + 1] = np.diff(new_cum)
         self.hist[j, -1] = cum[-1] - new_cum[-1]
 
     # -- reading ------------------------------------------------------------
@@ -372,7 +385,7 @@ class _MetricAccumulator:
             return float(self.hmax[j])
         target = position + 0.5
         cum = np.cumsum(self.hist[j])
-        k = min(int(np.searchsorted(cum, target, side='left')), len(cum) - 1)
+        k = min(int(np.searchsorted(cum, target, side="left")), len(cum) - 1)
         before = cum[k - 1] if k > 0 else 0.0
         frac = (target - before) / self.hist[j, k] if self.hist[j, k] > 0 else 0.5
         edges = self._edges(j)
@@ -392,17 +405,17 @@ class _MetricAccumulator:
         below_top = below_bins + n_hist + int(self.n_high[j])
         n_valid = below_top + int(self.n_posinf[j])
         if n_valid == 0:
-            return float('nan')
+            return float("nan")
         position = q * (n_valid - 1)
         if position < self.n_neginf[j]:
-            return float('-inf')
+            return float("-inf")
         if position < below_bins:
             return self.lower
         if n_hist > 0 and position <= below_bins + n_hist - 1:
             return self._hist_value(j, position - below_bins)
         if self.n_high[j] and position < below_top:
             return self.upper
-        return float('inf')
+        return float("inf")
 
     def _hist_cdf(self, j: int, scaled: np.ndarray) -> np.ndarray:
         """Number of binned values at or below each point of the binning scale."""
@@ -412,8 +425,9 @@ class _MetricAccumulator:
     def finite_cdf(self, j: int, x: np.ndarray) -> np.ndarray:
         """Number of finite values <= x for class j (piecewise-linear)."""
         x = np.asarray(x, dtype=float)
-        result = (np.where(x >= self.lower, float(self.n_low[j]), 0.0)
-                  + np.where(x >= self.upper, float(self.n_high[j]), 0.0))
+        result = np.where(x >= self.lower, float(self.n_low[j]), 0.0) + np.where(
+            x >= self.upper, float(self.n_high[j]), 0.0
+        )
         if self.hist[j].sum() > 0:
             result = result + self._hist_cdf(j, self._to_scale(np.clip(x, self.lower, self.upper)))
         return result
@@ -422,7 +436,7 @@ class _MetricAccumulator:
         """Mode estimate of class j, computed like utils.histogram_mode."""
         n_finite = int(self.count[j])
         if n_finite == 0:
-            return float('nan')
+            return float("nan")
         n_hist = float(self.hist[j].sum())
         if self.log_mode and n_hist > 0:
             # Same as utils.histogram_mode(..., log_scale=True): values above
@@ -453,7 +467,7 @@ class _MetricAccumulator:
         count = int(self.count[j])
         if n_pos or n_neg or count == 0:
             return utils.moments_with_inf(np.empty(0), n_pos, n_neg)
-        std = float(np.sqrt(self.m2[j] / (count - 1))) if count > 1 else float('nan')
+        std = float(np.sqrt(self.m2[j] / (count - 1))) if count > 1 else float("nan")
         return float(self.mean[j]), std
 
 
@@ -469,10 +483,12 @@ class StreamingStorage(SampleStorage):
     Note: Metrics must be specified a priori for streaming mode.
     """
 
-    def __init__(self,
-                 matrix_shape: tuple[int, int],
-                 metrics: list[str] | None = None,
-                 n_bins: int | None = None):
+    def __init__(
+        self,
+        matrix_shape: tuple[int, int],
+        metrics: list[str] | None = None,
+        n_bins: int | None = None,
+    ):
         """Initialize streaming storage.
 
         Args:
@@ -485,9 +501,7 @@ class StreamingStorage(SampleStorage):
             ValueError: If metrics not provided or unknown.
         """
         if not metrics:
-            raise ValueError(
-                "Streaming mode requires metrics to be specified a priori"
-            )
+            raise ValueError("Streaming mode requires metrics to be specified a priori")
 
         self._matrix_shape = tuple(matrix_shape)
         self._metrics = MetricsCalculator.resolve_metrics(metrics)
@@ -498,7 +512,8 @@ class StreamingStorage(SampleStorage):
         n_classes = self._matrix_shape[0]
         self._stats: dict[str, _MetricAccumulator] = {
             metric: _MetricAccumulator(
-                n_classes, n_bins,
+                n_classes,
+                n_bins,
                 bounds=MetricsCalculator.metric_bounds(metric),
                 log_mode=metric in MetricsCalculator.LOG_SCALE_METRICS,
             )
@@ -529,17 +544,14 @@ class StreamingStorage(SampleStorage):
             accumulator.update(values[metric])
         self._sample_count += samples.shape[0]
 
-    def get_samples(self,
-                    start: int | None = None,
-                    end: int | None = None) -> np.ndarray:
+    def get_samples(self, start: int | None = None, end: int | None = None) -> np.ndarray:
         """Streaming storage does not provide individual samples.
 
         Raises:
             NotImplementedError: Samples are not stored in streaming mode.
         """
         raise NotImplementedError(
-            "Individual samples not available in streaming mode. "
-            "Use get_statistics() instead."
+            "Individual samples not available in streaming mode. Use get_statistics() instead."
         )
 
     @property
@@ -547,11 +559,13 @@ class StreamingStorage(SampleStorage):
         """Streaming storage does not support sample retrieval."""
         return False
 
-    def get_statistics(self,
-                       ci: float | None = None,
-                       cil: float | None = None,
-                       ciu: float | None = None,
-                       metrics: list[str] | None = None) -> dict[str, dict[str, Any]]:
+    def get_statistics(
+        self,
+        ci: float | None = None,
+        cil: float | None = None,
+        ciu: float | None = None,
+        metrics: list[str] | None = None,
+    ) -> dict[str, dict[str, Any]]:
         """Get computed statistics for the tracked metrics.
 
         Args:
@@ -580,13 +594,13 @@ class StreamingStorage(SampleStorage):
                 uppers[j] = acc.quantile(j, ciu_val)
                 modes[j] = acc.mode(j)
             results[metric] = {
-                'mean': means,
-                'std': stds,
-                'variance': stds ** 2,
-                'ci_lower': lowers,
-                'ci_upper': uppers,
-                'mode': modes,
-                'n_nan': acc.n_nan.copy(),
+                "mean": means,
+                "std": stds,
+                "variance": stds**2,
+                "ci_lower": lowers,
+                "ci_upper": uppers,
+                "mode": modes,
+                "n_nan": acc.n_nan.copy(),
             }
 
         return results
@@ -608,10 +622,10 @@ class StreamingStorage(SampleStorage):
 class StorageFactory:
     """Factory for creating appropriate storage backend based on sample size."""
 
-    MODES = ('auto', 'memory', 'streaming')
+    MODES = ("auto", "memory", "streaming")
 
     @staticmethod
-    def resolve_mode(n_samples: int, mode: str = 'auto') -> str:
+    def resolve_mode(n_samples: int, mode: str = "auto") -> str:
         """Return the storage mode used for a run of n_samples.
 
         Args:
@@ -624,7 +638,7 @@ class StorageFactory:
         Raises:
             ValueError: If mode is invalid.
         """
-        if mode == 'disk':
+        if mode == "disk":
             raise ValueError(
                 "storage_mode='disk' has been removed: samples are always kept in RAM. "
                 "Use 'memory' (keeps every sample) or 'streaming' (keeps summaries of "
@@ -632,18 +646,19 @@ class StorageFactory:
             )
         if mode not in StorageFactory.MODES:
             raise ValueError(
-                f"Invalid storage mode '{mode}'. "
-                f"Must be one of: {', '.join(StorageFactory.MODES)}"
+                f"Invalid storage mode '{mode}'. Must be one of: {', '.join(StorageFactory.MODES)}"
             )
-        if mode == 'auto':
-            return 'streaming' if n_samples > constants.SAMPLE_THRESHOLD else 'memory'
+        if mode == "auto":
+            return "streaming" if n_samples > constants.SAMPLE_THRESHOLD else "memory"
         return mode
 
     @staticmethod
-    def create(n_samples: int,
-               matrix_shape: tuple[int, int],
-               mode: str = 'auto',
-               metrics: list | None = None) -> SampleStorage:
+    def create(
+        n_samples: int,
+        matrix_shape: tuple[int, int],
+        mode: str = "auto",
+        metrics: list | None = None,
+    ) -> SampleStorage:
         """Create appropriate storage backend.
 
         Args:
@@ -659,6 +674,6 @@ class StorageFactory:
             ValueError: If mode is invalid or parameters are missing.
         """
         mode = StorageFactory.resolve_mode(n_samples, mode)
-        if mode == 'memory':
+        if mode == "memory":
             return InMemoryStorage(matrix_shape)
         return StreamingStorage(matrix_shape, metrics=metrics)

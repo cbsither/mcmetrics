@@ -20,7 +20,8 @@ from mcmetrics.metrics import MetricResults, MetricsCalculator
 from mcmetrics.sampler import Sampler, SeedLike
 from mcmetrics.storage import SampleStorage, StorageFactory
 
-__all__ = ['MCMetrics', 'mcmetrics', 'mc']
+__all__ = ["MCMetrics", "mcmetrics", "mc"]
+
 
 def _format_bytes(n_bytes: float) -> str:
     """Format a byte count as MB or GB."""
@@ -65,15 +66,17 @@ class MCMetrics:
         >>> results = model.get_results()
     """
 
-    def __init__(self,
-                 model_name: str = "model",
-                 cm: Any = None,
-                 y_true: Any = None,
-                 y_pred: Any = None,
-                 prior: float | int | np.ndarray = 1,
-                 class_names: list[str] | None = None,
-                 labels: Sequence | np.ndarray | None = None,
-                 seed: SeedLike = None):
+    def __init__(
+        self,
+        model_name: str = "model",
+        cm: Any = None,
+        y_true: Any = None,
+        y_pred: Any = None,
+        prior: float | int | np.ndarray = 1,
+        class_names: list[str] | None = None,
+        labels: Sequence | np.ndarray | None = None,
+        seed: SeedLike = None,
+    ):
         """Initialize MCMetrics.
 
         Args:
@@ -108,10 +111,8 @@ class MCMetrics:
             if y_true is not None or y_pred is not None:
                 raise ValueError("Pass either cm or y_true and y_pred, not both.")
             raw = np.asarray(cm)
-            if raw.dtype.kind not in 'iuf':
-                raise TypeError(
-                    f"Confusion matrix must contain numbers, got dtype {raw.dtype}"
-                )
+            if raw.dtype.kind not in "iuf":
+                raise TypeError(f"Confusion matrix must contain numbers, got dtype {raw.dtype}")
             confusion = raw.astype(float)
             utils.validate_confusion_matrix(confusion)
             if labels is not None:
@@ -145,8 +146,11 @@ class MCMetrics:
             try:
                 utils.validate_class_names(class_names, self.matrix_size)
             except ValueError as exc:
-                if from_predictions and isinstance(class_names, list) \
-                        and len(class_names) != self.matrix_size:
+                if (
+                    from_predictions
+                    and isinstance(class_names, list)
+                    and len(class_names) != self.matrix_size
+                ):
                     raise ValueError(
                         f"{exc}. The classes found in y_true and y_pred are "
                         f"{self.labels}; if some classes do not occur in this data, "
@@ -170,9 +174,7 @@ class MCMetrics:
         self._streaming_metrics: list[str] | None = None
 
     @staticmethod
-    def _matrix_from_predictions(y_true: Any,
-                                 y_pred: Any,
-                                 labels: Any) -> tuple[np.ndarray, list]:
+    def _matrix_from_predictions(y_true: Any, y_pred: Any, labels: Any) -> tuple[np.ndarray, list]:
         """Build the confusion matrix and the label list from predictions."""
         y_true = np.asarray(y_true)
         y_pred = np.asarray(y_pred)
@@ -199,12 +201,14 @@ class MCMetrics:
         utils.validate_confusion_matrix(confusion)
         return confusion, labels
 
-    def sample(self,
-               n: int,
-               metrics: str | list[str] | None = None,
-               storage_mode: str = 'auto',
-               n_threads: int | None = None,
-               resample: bool = False) -> 'MCMetrics':
+    def sample(
+        self,
+        n: int,
+        metrics: str | list[str] | None = None,
+        storage_mode: str = "auto",
+        n_threads: int | None = None,
+        resample: bool = False,
+    ) -> "MCMetrics":
         """Generate posterior confusion matrix samples.
 
         For n ≤ SAMPLE_THRESHOLD (default 10M): Samples are stored, allowing
@@ -250,20 +254,23 @@ class MCMetrics:
             mode = self._check_append_arguments(storage_mode, canonical)
         else:
             mode = StorageFactory.resolve_mode(n, storage_mode)
-            if mode == 'streaming' and canonical is None:
-                reason = (f"For sample sizes > {constants.SAMPLE_THRESHOLD:,}, auto mode "
-                          "streams, and in streaming mode ")
+            if mode == "streaming" and canonical is None:
+                reason = (
+                    f"For sample sizes > {constants.SAMPLE_THRESHOLD:,}, auto mode "
+                    "streams, and in streaming mode "
+                )
                 raise ValueError(
-                    (reason if storage_mode == 'auto' else "In streaming mode ")
+                    (reason if storage_mode == "auto" else "In streaming mode ")
                     + "metrics must be specified a priori, because only their summaries "
                     f"are kept. Example: model.sample(n={n}, "
                     "metrics=['sensitivity', 'specificity'])"
                 )
 
-        if mode == 'memory':
+        if mode == "memory":
             existing = self._sample_count if appending else 0
-            n_recalculated = (len(self.calculator._ci_bounds)
-                              if appending and self.calculator is not None else 0)
+            n_recalculated = (
+                len(self.calculator._ci_bounds) if appending and self.calculator is not None else 0
+            )
             self._warn_if_memory_heavy(n + existing, canonical, existing, n_recalculated)
 
         if not appending and self.storage is not None:
@@ -282,12 +289,14 @@ class MCMetrics:
         spawned = self.sampler._n_spawned if self.sampler is not None else 0
         memory_state = None
         if appending and self._is_streaming:
-            saved.update(copy.deepcopy({'storage': self.storage, 'calculator': self.calculator}))
+            saved.update(copy.deepcopy({"storage": self.storage, "calculator": self.calculator}))
         elif appending:
             assert self.storage is not None and self.calculator is not None
-            memory_state = (self.storage.get_sample_count(),
-                            MetricResults(self.calculator.results),
-                            dict(self.calculator._ci_bounds))
+            memory_state = (
+                self.storage.get_sample_count(),
+                MetricResults(self.calculator.results),
+                dict(self.calculator._ci_bounds),
+            )
         try:
             self._generate(n, mode, canonical, n_threads, appending)
         except BaseException:
@@ -302,8 +311,9 @@ class MCMetrics:
             raise
         return self  # Allow method chaining
 
-    def _generate(self, n: int, mode: str, canonical: list[str] | None,
-                  n_threads: int, appending: bool) -> None:
+    def _generate(
+        self, n: int, mode: str, canonical: list[str] | None, n_threads: int, appending: bool
+    ) -> None:
         """Create the storage if needed, then draw n samples into it."""
         if not appending:
             self.storage = StorageFactory.create(
@@ -324,7 +334,7 @@ class MCMetrics:
                 class_names=self.class_names,
             )
             self._sample_count = 0
-            self._is_streaming = mode == 'streaming'
+            self._is_streaming = mode == "streaming"
             self._streaming_metrics = canonical if self._is_streaming else None
 
         assert self.sampler is not None and self.storage is not None
@@ -337,9 +347,9 @@ class MCMetrics:
 
     def _check_append_arguments(self, storage_mode: str, canonical: list[str] | None) -> str:
         """Check that arguments fit the samples being added to; return the mode."""
-        current = 'streaming' if self._is_streaming else 'memory'
+        current = "streaming" if self._is_streaming else "memory"
         StorageFactory.resolve_mode(1, storage_mode)  # rejects invalid modes
-        if storage_mode not in ('auto', current):
+        if storage_mode not in ("auto", current):
             raise ValueError(
                 f"The existing {self._sample_count:,} samples use {current} storage, so "
                 f"more samples cannot be added with storage_mode='{storage_mode}'. "
@@ -355,8 +365,9 @@ class MCMetrics:
                 )
         return current
 
-    def _warn_if_memory_heavy(self, n_total: int, metrics: list[str] | None,
-                              n_existing: int = 0, n_recalculated: int = 0) -> None:
+    def _warn_if_memory_heavy(
+        self, n_total: int, metrics: list[str] | None, n_existing: int = 0, n_recalculated: int = 0
+    ) -> None:
         """Warn when keeping n_total samples (and their metrics) needs a lot of RAM.
 
         When n_existing samples are being added to, the estimate covers the
@@ -380,7 +391,8 @@ class MCMetrics:
         peak = (
             f" Adding these samples briefly needs about {_format_bytes(peak_bytes)}, because "
             "the old and new values are held together while the metrics are recalculated."
-            if peak_bytes > steady else ""
+            if peak_bytes > steady
+            else ""
         )
         warnings.warn(
             f"Keeping {n_total:,} posterior samples of a {k}x{k} confusion matrix in "
@@ -393,11 +405,13 @@ class MCMetrics:
             stacklevel=3,
         )
 
-    def calculate_metric(self,
-                         metric: str | list[str],
-                         ci: float | None = None,
-                         cil: float | None = None,
-                         ciu: float | None = None) -> 'MCMetrics':
+    def calculate_metric(
+        self,
+        metric: str | list[str],
+        ci: float | None = None,
+        cil: float | None = None,
+        ciu: float | None = None,
+    ) -> "MCMetrics":
         """Calculate metrics from posterior samples.
 
         Args:
@@ -420,9 +434,7 @@ class MCMetrics:
             >>> model.calculate_metric(['sensitivity', 'specificity'], ci=0.90)
         """
         if self.storage is None or self.calculator is None:
-            raise RuntimeError(
-                "Samples must be generated first. Call model.sample(n) first."
-            )
+            raise RuntimeError("Samples must be generated first. Call model.sample(n) first.")
 
         canonical = MetricsCalculator.resolve_metrics(metric)
 
@@ -438,8 +450,7 @@ class MCMetrics:
         self.calculator.calculate(canonical, ci, cil, ciu)
         return self  # Allow method chaining
 
-    def get_results(self,
-                    metric: str | list[str] | None = None) -> MetricResults:
+    def get_results(self, metric: str | list[str] | None = None) -> MetricResults:
         """Get calculated metric results.
 
         Args:
@@ -461,9 +472,7 @@ class MCMetrics:
             >>> all_results = model.get_results()  # All calculated metrics
         """
         if self.calculator is None:
-            raise RuntimeError(
-                "No metrics calculated yet. Call model.calculate_metric() first."
-            )
+            raise RuntimeError("No metrics calculated yet. Call model.calculate_metric() first.")
 
         if metric is None:
             return self.calculator.results
@@ -480,9 +489,7 @@ class MCMetrics:
 
         return results
 
-    def get_summary(self,
-                    metric: str,
-                    class_name: str | None = None) -> dict[str, Any]:
+    def get_summary(self, metric: str, class_name: str | None = None) -> dict[str, Any]:
         """Get summary statistics for a metric and class.
 
         Args:
@@ -500,9 +507,7 @@ class MCMetrics:
 
         if class_name is not None:
             if class_name not in metric_data:
-                raise ValueError(
-                    f"Class '{class_name}' not found. Classes: {list(metric_data)}"
-                )
+                raise ValueError(f"Class '{class_name}' not found. Classes: {list(metric_data)}")
             class_data: dict[str, Any] = metric_data[class_name]
             return class_data
 
@@ -522,11 +527,11 @@ class MCMetrics:
         Example:
             >>> model.save('my_model.pkl')
         """
-        with open(filepath, 'wb') as f:
+        with open(filepath, "wb") as f:
             pickle.dump(self, f, protocol=pickle.HIGHEST_PROTOCOL)
 
     @staticmethod
-    def load(filepath: str | os.PathLike) -> 'MCMetrics':
+    def load(filepath: str | os.PathLike) -> "MCMetrics":
         """Load MCMetrics object from file.
 
         Warning:
@@ -544,7 +549,7 @@ class MCMetrics:
         Example:
             >>> model = MCMetrics.load('my_model.pkl')
         """
-        with open(filepath, 'rb') as f:
+        with open(filepath, "rb") as f:
             obj = pickle.load(f)  # noqa: S301
         if not isinstance(obj, MCMetrics):
             raise TypeError(
@@ -564,13 +569,13 @@ class MCMetrics:
         if self.calculator is not None:
             for per_class in self.calculator.results.values():
                 for stats in per_class.values():
-                    stats.pop('samples', None)
+                    stats.pop("samples", None)
         self.storage = None
         self._sample_count = 0
         self._is_streaming = False
         self._streaming_metrics = None
 
-    def __enter__(self) -> 'MCMetrics':
+    def __enter__(self) -> "MCMetrics":
         """Context manager entry."""
         return self
 

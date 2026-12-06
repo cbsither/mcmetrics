@@ -17,12 +17,12 @@ from mcmetrics import constants, utils
 from mcmetrics.metrics import MetricsCalculator
 
 __all__ = [
-    'plot_screening_curve',
-    'plot_posterior',
-    'plot_metric_comparison',
-    'plot_cv_folds',
-    'plot_roc_curve',
-    'plot_ci_width',
+    "plot_screening_curve",
+    "plot_posterior",
+    "plot_metric_comparison",
+    "plot_cv_folds",
+    "plot_roc_curve",
+    "plot_ci_width",
 ]
 
 
@@ -30,21 +30,20 @@ __all__ = [
 # Private helpers
 # =========================================================================
 
+
 def _import_plt():
     """Lazy-import matplotlib.pyplot with a clear error message."""
     try:
         import matplotlib.pyplot as plt
+
         return plt
     except ImportError:
         raise ImportError(
-            "matplotlib is required for plotting. "
-            "Install with: pip install mcmetrics[plotting]"
+            "matplotlib is required for plotting. Install with: pip install mcmetrics[plotting]"
         ) from None
 
 
-def _bayes_ppv(sensitivity: Any,
-               specificity: Any,
-               prevalence: Any) -> np.ndarray:
+def _bayes_ppv(sensitivity: Any, specificity: Any, prevalence: Any) -> np.ndarray:
     """Calculate PPV as a function of prevalence using Bayes' theorem.
 
     PPV(phi) = (sens * phi) / (sens * phi + (1 - spec) * (1 - phi))
@@ -65,14 +64,12 @@ def _bayes_ppv(sensitivity: Any,
     prevalence = np.asarray(prevalence, dtype=float)
     numerator = sensitivity * prevalence
     denominator = numerator + (1 - specificity) * (1 - prevalence)
-    with np.errstate(divide='ignore', invalid='ignore'):
+    with np.errstate(divide="ignore", invalid="ignore"):
         ppv = np.where(denominator > 0, numerator / denominator, 0.0)
     return ppv
 
 
-def _bayes_ppv_slope(sensitivity: Any,
-                     specificity: Any,
-                     prevalence: Any) -> np.ndarray:
+def _bayes_ppv_slope(sensitivity: Any, specificity: Any, prevalence: Any) -> np.ndarray:
     """Derivative of PPV with respect to prevalence.
 
     d PPV / d phi = sens * (1 - spec) / (sens * phi + (1 - spec) * (1 - phi))^2
@@ -81,12 +78,11 @@ def _bayes_ppv_slope(sensitivity: Any,
     fpr = 1 - np.asarray(specificity, dtype=float)
     prevalence = np.asarray(prevalence, dtype=float)
     denominator = (sensitivity * prevalence + fpr * (1 - prevalence)) ** 2
-    with np.errstate(divide='ignore', invalid='ignore'):
+    with np.errstate(divide="ignore", invalid="ignore"):
         return np.where(denominator > 0, sensitivity * fpr / denominator, 0.0)
 
 
-def _prevalence_threshold(sensitivity: Any,
-                          specificity: Any) -> Any:
+def _prevalence_threshold(sensitivity: Any, specificity: Any) -> Any:
     """Calculate prevalence threshold from sensitivity and specificity.
 
     From Balayla (2020): phi_e = (sqrt(sens*(1-spec)) + spec - 1) / (sens + spec - 1)
@@ -102,7 +98,7 @@ def _prevalence_threshold(sensitivity: Any,
     sens = np.asarray(sensitivity, dtype=float)
     spec = np.asarray(specificity, dtype=float)
     denominator = sens + spec - 1
-    with np.errstate(divide='ignore', invalid='ignore'):
+    with np.errstate(divide="ignore", invalid="ignore"):
         numerator = np.sqrt(sens * (1 - spec)) + spec - 1
         threshold = np.where(denominator != 0, numerator / denominator, np.nan)
     return float(threshold) if threshold.ndim == 0 else threshold
@@ -134,7 +130,7 @@ def _histogram_range(samples: np.ndarray) -> tuple[float, float]:
     """
     lo, hi = float(np.min(samples)), float(np.max(samples))
     q_lo, q_hi = (float(v) for v in np.quantile(samples, [0.001, 0.999]))
-    with np.errstate(over='ignore'):
+    with np.errstate(over="ignore"):
         span = hi - lo
     if not np.isfinite(span) or span > 1e6 * max(q_hi - q_lo, np.finfo(float).tiny):
         return q_lo, q_hi
@@ -147,8 +143,9 @@ _LOG_AXIS_SPAN = 1e3
 MAX_LOG_DECADES = 30
 
 
-def _draw_histogram(ax: Any, samples: np.ndarray, bins: int, log_scale: bool = False,
-                    **style: Any) -> tuple[float, float, float]:
+def _draw_histogram(
+    ax: Any, samples: np.ndarray, bins: int, log_scale: bool = False, **style: Any
+) -> tuple[float, float, float]:
     """Histogram of posterior draws; returns (lo, hi, share of draws off the axis).
 
     Each bar is the proportion of the draws (NaN draws left out, infinite ones
@@ -162,7 +159,7 @@ def _draw_histogram(ax: Any, samples: np.ndarray, bins: int, log_scale: bool = F
     finite = valid[np.isfinite(valid)]
     if finite.size == 0:
         return 0.0, 1.0, 1.0
-    style['weights'] = np.full(finite.shape, 1.0 / valid.size)
+    style["weights"] = np.full(finite.shape, 1.0 / valid.size)
     if log_scale:
         q_lo, q_hi = (float(v) for v in np.quantile(finite, [0.001, 0.999]))
         if q_lo > 0 and q_hi / q_lo > _LOG_AXIS_SPAN:
@@ -170,7 +167,7 @@ def _draw_histogram(ax: Any, samples: np.ndarray, bins: int, log_scale: bool = F
             half_span = 10.0 ** (MAX_LOG_DECADES / 2)
             lo, hi = max(q_lo, centre / half_span), min(q_hi, centre * half_span)
             ax.hist(finite, bins=np.geomspace(lo, hi, bins + 1), **style)
-            ax.set_xscale('log')
+            ax.set_xscale("log")
             ax.set_xlim(lo, hi)
             inside = np.count_nonzero((finite >= lo) & (finite <= hi))
             return lo, hi, 1.0 - inside / valid.size
@@ -183,12 +180,12 @@ def _draw_histogram(ax: Any, samples: np.ndarray, bins: int, log_scale: bool = F
 def _note_off_axis(ax: Any, share: float) -> None:
     """Add a legend entry giving the share of draws that are not on the axis."""
     if share >= 0.0005:
-        ax.plot([], [], ' ', label=f"{share:.1%} of draws off the axis")
+        ax.plot([], [], " ", label=f"{share:.1%} of draws off the axis")
 
 
 def _display_name(metric: str) -> str:
     """A metric's canonical name in title case, so aliases display alike."""
-    return MetricsCalculator.METRIC_ALIASES.get(metric, metric).replace('_', ' ').title()
+    return MetricsCalculator.METRIC_ALIASES.get(metric, metric).replace("_", " ").title()
 
 
 def _fmt(value: float) -> str:
@@ -199,7 +196,7 @@ def _fmt(value: float) -> str:
 def _interval_label(model: Any, metric: str, stats: dict[str, Any]) -> str:
     """Legend text for a metric's interval, naming its level."""
     canonical = MetricsCalculator.METRIC_ALIASES.get(metric, metric)
-    bounds = getattr(model.calculator, '_ci_bounds', {}).get(canonical)
+    bounds = getattr(model.calculator, "_ci_bounds", {}).get(canonical)
     values = f"[{_fmt(stats['ci_lower'])}, {_fmt(stats['ci_upper'])}]"
     if bounds is None:
         return f"CI: {values}"
@@ -211,13 +208,15 @@ def _interval_label(model: Any, metric: str, stats: dict[str, Any]) -> str:
 
 def _no_samples_error(model: Any, plot_name: str) -> ValueError:
     """Error for a plot that needs per-draw samples the model does not keep."""
-    if getattr(model, 'is_streaming', False):
+    if getattr(model, "is_streaming", False):
         reason = "the model uses streaming mode, which keeps only summaries"
-    elif getattr(model, 'n_samples', 0) == 0:
+    elif getattr(model, "n_samples", 0) == 0:
         reason = "the samples were released by close()"
     else:
-        reason = ("per-draw metric samples are not kept for more than "
-                  f"constants.SAMPLE_THRESHOLD ({constants.SAMPLE_THRESHOLD:,}) samples")
+        reason = (
+            "per-draw metric samples are not kept for more than "
+            f"constants.SAMPLE_THRESHOLD ({constants.SAMPLE_THRESHOLD:,}) samples"
+        )
     return ValueError(f"{plot_name} needs the posterior samples, but {reason}.")
 
 
@@ -239,7 +238,7 @@ def _require_metric(model: Any, metric_name: str) -> None:
             f"Unknown metric '{metric_name}'. Available metrics: "
             f"{MetricsCalculator.available_metrics()}"
         )
-    calculator = getattr(model, 'calculator', None)
+    calculator = getattr(model, "calculator", None)
     if calculator is None or metric_name not in calculator.results:
         raise ValueError(
             f"'{metric_name}' must be calculated before plotting. "
@@ -264,16 +263,12 @@ def _get_metric_data(model: Any, metric_name: str) -> dict[str, Any]:
     return data
 
 
-def _resolve_class_name(model: Any,
-                        class_name: str | None,
-                        class_index: int) -> str:
+def _resolve_class_name(model: Any, class_name: str | None, class_index: int) -> str:
     """Resolve class_name from class_index if needed, and check it exists."""
     names = [str(name) for name in model.class_names]
     if class_name is None:
         if not -len(names) <= class_index < len(names):
-            raise IndexError(
-                f"class_index {class_index} out of range for {len(names)} classes"
-            )
+            raise IndexError(f"class_index {class_index} out of range for {len(names)} classes")
         return names[class_index]
     if class_name not in names:
         raise ValueError(f"Class '{class_name}' not found. Classes: {names}")
@@ -284,20 +279,22 @@ def _resolve_class_name(model: Any,
 # plot_screening_curve
 # =========================================================================
 
+
 def plot_screening_curve(
-        model: Any,
-        class_name: str | None = None,
-        class_index: int = 0,
-        ci: float = 0.95,
-        n_points: int = 1000,
-        n_posterior_samples: int = 2000,
-        show_tangent: bool = True,
-        show_diagonal: bool = False,
-        show_ci: bool = True,
-        show_phi_ci: bool = True,
-        figsize: tuple[float, float] | None = None,
-        ax: Any | None = None,
-        title: str | None = None) -> Any:
+    model: Any,
+    class_name: str | None = None,
+    class_index: int = 0,
+    ci: float = 0.95,
+    n_points: int = 1000,
+    n_posterior_samples: int = 2000,
+    show_tangent: bool = True,
+    show_diagonal: bool = False,
+    show_ci: bool = True,
+    show_phi_ci: bool = True,
+    figsize: tuple[float, float] | None = None,
+    ax: Any | None = None,
+    title: str | None = None,
+) -> Any:
     """Plot a screening curve (PPV vs. prevalence) with credible intervals.
 
     The screening curve shows how positive predictive value (PPV) changes
@@ -358,29 +355,27 @@ def plot_screening_curve(
 
     # --- Validate model and extract joint posterior samples ---
     utils.calculate_ci_bounds(ci)  # validates ci
-    _require_metric(model, 'sensitivity')
-    _require_metric(model, 'specificity')
+    _require_metric(model, "sensitivity")
+    _require_metric(model, "specificity")
 
     class_name = _resolve_class_name(model, class_name, class_index)
 
-    sens_data = _get_metric_data(model, 'sensitivity')
-    spec_data = _get_metric_data(model, 'specificity')
+    sens_data = _get_metric_data(model, "sensitivity")
+    spec_data = _get_metric_data(model, "specificity")
 
     sens_stats = sens_data[class_name]
     spec_stats = spec_data[class_name]
 
-    if 'samples' not in sens_stats or 'samples' not in spec_stats:
+    if "samples" not in sens_stats or "samples" not in spec_stats:
         raise _no_samples_error(model, "plot_screening_curve")
 
-    sens_samples = sens_stats['samples']
-    spec_samples = spec_stats['samples']
+    sens_samples = sens_stats["samples"]
+    spec_samples = spec_stats["samples"]
 
     # Subsample for performance
     n_sub = min(n_posterior_samples, len(sens_samples))
     if n_sub < len(sens_samples):
-        idx = np.random.default_rng(0).choice(
-            len(sens_samples), n_sub, replace=False
-        )
+        idx = np.random.default_rng(0).choice(len(sens_samples), n_sub, replace=False)
         sens_sub = sens_samples[idx]
         spec_sub = spec_samples[idx]
     else:
@@ -415,12 +410,11 @@ def plot_screening_curve(
         warnings.warn(
             "Prevalence threshold is undefined (sensitivity + specificity = 1). "
             "Tangent line and threshold marker will not be shown.",
-            stacklevel=2
+            stacklevel=2,
         )
 
     # Point on the plotted (posterior mean) curve at the median phi_e
-    rho_e = (float(np.mean(_bayes_ppv(sens_sub, spec_sub, phi_e)))
-             if not np.isnan(phi_e) else np.nan)
+    rho_e = float(np.mean(_bayes_ppv(sens_sub, spec_sub, phi_e))) if not np.isnan(phi_e) else np.nan
 
     # Tangent to the plotted (posterior mean) curve at that point
     tangent_phi = None
@@ -429,9 +423,7 @@ def plot_screening_curve(
         slope_val = float(np.mean(_bayes_ppv_slope(sens_sub, spec_sub, phi_e)))
         tangent_phi = phi
         tangent_rho = rho_e + slope_val * (phi - phi_e)
-        tangent_rho = np.where(
-            (tangent_rho < 0) | (tangent_rho > 1), np.nan, tangent_rho
-        )
+        tangent_rho = np.where((tangent_rho < 0) | (tangent_rho > 1), np.nan, tangent_rho)
 
     # --- Plot ---
     if ax is None:
@@ -439,60 +431,73 @@ def plot_screening_curve(
 
     if show_ci:
         ax.fill_between(
-            phi, ppv_ci_lower, ppv_ci_upper,
-            color='grey', alpha=0.3,
-            label=f'{_ci_label(ci)} CI (joint posterior)'
+            phi,
+            ppv_ci_lower,
+            ppv_ci_upper,
+            color="grey",
+            alpha=0.3,
+            label=f"{_ci_label(ci)} CI (joint posterior)",
         )
-        ax.plot(phi, ppv_ci_lower, color='black', linewidth=1)
-        ax.plot(phi, ppv_ci_upper, color='black', linewidth=1)
+        ax.plot(phi, ppv_ci_lower, color="black", linewidth=1)
+        ax.plot(phi, ppv_ci_upper, color="black", linewidth=1)
 
-    ax.plot(phi, ppv_mean, color='red', linewidth=2, label='PPV | Prevalence')
+    ax.plot(phi, ppv_mean, color="red", linewidth=2, label="PPV | Prevalence")
 
     if tangent_phi is not None:
         ax.plot(
-            tangent_phi, tangent_rho,
-            color='blue', alpha=0.5, linestyle='-.',
-            linewidth=1.5, label=r'Tangent at $\phi_e$'
+            tangent_phi,
+            tangent_rho,
+            color="blue",
+            alpha=0.5,
+            linestyle="-.",
+            linewidth=1.5,
+            label=r"Tangent at $\phi_e$",
         )
 
     if not np.isnan(phi_e):
         ax.axvline(
-            phi_e, color='red', linewidth=1.5, linestyle=':',
-            label=r'$\phi_e$ (Prev. Threshold)'
+            phi_e, color="red", linewidth=1.5, linestyle=":", label=r"$\phi_e$ (Prev. Threshold)"
         )
-        ax.plot(phi_e, rho_e, 'ro', markersize=8)
+        ax.plot(phi_e, rho_e, "ro", markersize=8)
 
         # Shaded vertical CI band for prevalence threshold
         if show_phi_ci and not np.isnan(phi_e_ci_lower):
             ax.axvspan(
-                phi_e_ci_lower, phi_e_ci_upper,
-                color='red', alpha=0.08,
-                label=rf'{_ci_label(ci)} CI $\phi_e$'
+                phi_e_ci_lower,
+                phi_e_ci_upper,
+                color="red",
+                alpha=0.08,
+                label=rf"{_ci_label(ci)} CI $\phi_e$",
             )
 
         text_x = phi_e + 0.03 if np.mean(ppv_mean) > 0.5 else phi_e - 0.03
         text_y = rho_e - 0.05 if np.mean(ppv_mean) > 0.5 else rho_e + 0.04
-        ha = 'left' if np.mean(ppv_mean) > 0.5 else 'right'
-        va = 'top' if np.mean(ppv_mean) > 0.5 else 'bottom'
+        ha = "left" if np.mean(ppv_mean) > 0.5 else "right"
+        va = "top" if np.mean(ppv_mean) > 0.5 else "bottom"
         ax.text(
-            text_x, text_y, rf'$\phi_e = {phi_e:.3f}$',
-            fontsize=12, color='black',
-            bbox=dict(facecolor='white', alpha=0.9), ha=ha, va=va
+            text_x,
+            text_y,
+            rf"$\phi_e = {phi_e:.3f}$",
+            fontsize=12,
+            color="black",
+            bbox=dict(facecolor="white", alpha=0.9),
+            ha=ha,
+            va=va,
         )
 
     if show_diagonal:
-        ax.plot([0, 1], [0, 1], 'k--', label='Slope 1 (y = x)')
+        ax.plot([0, 1], [0, 1], "k--", label="Slope 1 (y = x)")
 
-    ax.set_xlabel(r'Prevalence $\phi$', fontsize=12)
-    ax.set_ylabel(rf'$\rho(\phi)$ (PPV, {class_name})', fontsize=12)
+    ax.set_xlabel(r"Prevalence $\phi$", fontsize=12)
+    ax.set_ylabel(rf"$\rho(\phi)$ (PPV, {class_name})", fontsize=12)
     ax.set_xlim(0, 1)
     ax.set_ylim(0, 1.05)
     ax.grid(True, alpha=0.3)
 
     if np.mean(ppv_mean) > 0.5:
-        ax.legend(loc='lower right', fontsize=10)
+        ax.legend(loc="lower right", fontsize=10)
     else:
-        ax.legend(loc='upper left', fontsize=10)
+        ax.legend(loc="upper left", fontsize=10)
 
     if title is not None:
         ax.set_title(title, fontsize=14)
@@ -504,18 +509,20 @@ def plot_screening_curve(
 # plot_posterior
 # =========================================================================
 
+
 def plot_posterior(
-        model: Any,
-        metric: str,
-        class_name: str | None = None,
-        class_index: int = 0,
-        bins: int = 50,
-        show_ci: bool = True,
-        show_mean: bool = True,
-        color: str = 'steelblue',
-        figsize: tuple[float, float] | None = None,
-        ax: Any | None = None,
-        title: str | None = None) -> Any:
+    model: Any,
+    metric: str,
+    class_name: str | None = None,
+    class_index: int = 0,
+    bins: int = 50,
+    show_ci: bool = True,
+    show_mean: bool = True,
+    color: str = "steelblue",
+    figsize: tuple[float, float] | None = None,
+    ax: Any | None = None,
+    title: str | None = None,
+) -> Any:
     """Plot the posterior distribution of a metric as a histogram.
 
     Bar heights are proportions of the posterior draws.
@@ -563,36 +570,43 @@ def plot_posterior(
     data = _get_metric_data(model, metric)
     stats = data[class_name]
 
-    if 'samples' not in stats:
+    if "samples" not in stats:
         raise _no_samples_error(model, "plot_posterior")
 
     if ax is None:
         _, ax = plt.subplots(figsize=figsize or (8, 5))
 
-    log_scale = MetricsCalculator.METRIC_ALIASES.get(metric, metric) in MetricsCalculator.LOG_SCALE_METRICS
-    lo, hi, off_axis = _draw_histogram(ax, stats['samples'], bins, log_scale=log_scale,
-                                       alpha=0.7, color=color, edgecolor='black')
+    log_scale = (
+        MetricsCalculator.METRIC_ALIASES.get(metric, metric) in MetricsCalculator.LOG_SCALE_METRICS
+    )
+    lo, hi, off_axis = _draw_histogram(
+        ax, stats["samples"], bins, log_scale=log_scale, alpha=0.7, color=color, edgecolor="black"
+    )
 
     # Infinite values (possible for likelihood ratios) cannot be drawn.
-    if show_mean and np.isfinite(stats['mean']):
+    if show_mean and np.isfinite(stats["mean"]):
         ax.axvline(
-            stats['mean'], color='red', linestyle='--', linewidth=2,
-            label=f"Mean: {_fmt(stats['mean'])}"
+            stats["mean"],
+            color="red",
+            linestyle="--",
+            linewidth=2,
+            label=f"Mean: {_fmt(stats['mean'])}",
         )
     if show_ci:
-        for bound in (stats['ci_lower'], stats['ci_upper']):
+        for bound in (stats["ci_lower"], stats["ci_upper"]):
             if np.isfinite(bound):
-                ax.axvline(bound, color='green', linestyle=':', linewidth=2)
+                ax.axvline(bound, color="green", linestyle=":", linewidth=2)
         ax.axvspan(
-            stats['ci_lower'] if np.isfinite(stats['ci_lower']) else lo,
-            stats['ci_upper'] if np.isfinite(stats['ci_upper']) else hi,
-            alpha=0.15, color='green',
-            label=_interval_label(model, metric, stats)
+            stats["ci_lower"] if np.isfinite(stats["ci_lower"]) else lo,
+            stats["ci_upper"] if np.isfinite(stats["ci_upper"]) else hi,
+            alpha=0.15,
+            color="green",
+            label=_interval_label(model, metric, stats),
         )
     _note_off_axis(ax, off_axis)
 
-    ax.set_xlabel(f'{_display_name(metric)} ({class_name})', fontsize=11)
-    ax.set_ylabel('Proportion of draws', fontsize=11)
+    ax.set_xlabel(f"{_display_name(metric)} ({class_name})", fontsize=11)
+    ax.set_ylabel("Proportion of draws", fontsize=11)
     if ax.get_legend_handles_labels()[1]:
         ax.legend(fontsize=9)
     ax.grid(True, alpha=0.3)
@@ -607,14 +621,16 @@ def plot_posterior(
 # plot_metric_comparison
 # =========================================================================
 
+
 def plot_metric_comparison(
-        models: Any | list[Any],
-        metrics: str | list[str],
-        class_name: str | None = None,
-        class_index: int = 0,
-        bins: int = 50,
-        figsize: tuple[float, float] | None = None,
-        title: str | None = None) -> Any:
+    models: Any | list[Any],
+    metrics: str | list[str],
+    class_name: str | None = None,
+    class_index: int = 0,
+    bins: int = 50,
+    figsize: tuple[float, float] | None = None,
+    title: str | None = None,
+) -> Any:
     """Plot side-by-side posterior histograms for multiple metrics or models.
 
     Bar heights are proportions of the posterior draws.
@@ -665,11 +681,7 @@ def plot_metric_comparison(
     n_rows = n_models
     fig_w = 5 * n_cols
     fig_h = 4 * n_rows
-    fig, axes = plt.subplots(
-        n_rows, n_cols,
-        figsize=figsize or (fig_w, fig_h),
-        squeeze=False
-    )
+    fig, axes = plt.subplots(n_rows, n_cols, figsize=figsize or (fig_w, fig_h), squeeze=False)
 
     colors = plt.cm.Set2(np.linspace(0, 1, max(n_models, n_metrics)))
 
@@ -683,32 +695,38 @@ def plot_metric_comparison(
             data = _get_metric_data(model, metric)
             stats = data[cls]
 
-            if 'samples' not in stats:
+            if "samples" not in stats:
                 raise _no_samples_error(model, "plot_metric_comparison")
 
             color = colors[col] if n_models == 1 else colors[row]
             canonical = MetricsCalculator.METRIC_ALIASES.get(metric, metric)
             _, _, off_axis = _draw_histogram(
-                ax, stats['samples'], bins,
+                ax,
+                stats["samples"],
+                bins,
                 log_scale=canonical in MetricsCalculator.LOG_SCALE_METRICS,
-                alpha=0.7, color=color, edgecolor='black',
+                alpha=0.7,
+                color=color,
+                edgecolor="black",
             )
-            if np.isfinite(stats['mean']):
+            if np.isfinite(stats["mean"]):
                 ax.axvline(
-                    stats['mean'], color='red',
-                    linestyle='--', linewidth=2,
-                    label=f"Mean: {_fmt(stats['mean'])}"
+                    stats["mean"],
+                    color="red",
+                    linestyle="--",
+                    linewidth=2,
+                    label=f"Mean: {_fmt(stats['mean'])}",
                 )
-            for bound in (stats['ci_lower'], stats['ci_upper']):
+            for bound in (stats["ci_lower"], stats["ci_upper"]):
                 if np.isfinite(bound):
-                    ax.axvline(bound, color='green', linestyle=':', linewidth=2)
+                    ax.axvline(bound, color="green", linestyle=":", linewidth=2)
             _note_off_axis(ax, off_axis)
 
-            ax.set_xlabel(f'{_display_name(metric)} ({cls})', fontsize=10)
+            ax.set_xlabel(f"{_display_name(metric)} ({cls})", fontsize=10)
             if n_models > 1:
-                ax.set_ylabel(f'Proportion of draws ({model.model_name})', fontsize=10)
+                ax.set_ylabel(f"Proportion of draws ({model.model_name})", fontsize=10)
             else:
-                ax.set_ylabel('Proportion of draws', fontsize=10)
+                ax.set_ylabel("Proportion of draws", fontsize=10)
             if ax.get_legend_handles_labels()[1]:
                 ax.legend(fontsize=8)
             ax.grid(True, alpha=0.3)
@@ -724,11 +742,13 @@ def plot_metric_comparison(
 # plot_cv_folds
 # =========================================================================
 
+
 def plot_cv_folds(
-        cv_model: Any,
-        metrics: list[str] | None = None,
-        figsize: tuple[float, float] | None = None,
-        title: str | None = None) -> Any:
+    cv_model: Any,
+    metrics: list[str] | None = None,
+    figsize: tuple[float, float] | None = None,
+    title: str | None = None,
+) -> Any:
     """Plot cross-validation fold results with credible intervals.
 
     For each metric, shows per-fold, per-class mean values as points with
@@ -763,7 +783,7 @@ def plot_cv_folds(
     n_folds = len(fold_results)
 
     # Determine which metrics to plot (any alias of a calculated metric works)
-    available_metrics = list(fold_results[0]['metrics'].keys())
+    available_metrics = list(fold_results[0]["metrics"].keys())
     if metrics is None:
         metrics = available_metrics[:3]
     else:
@@ -774,7 +794,7 @@ def plot_cv_folds(
                 f"Unknown metric(s): {unknown}. "
                 f"Available metrics: {MetricsCalculator.available_metrics()}"
             )
-        missing = [m for m in metrics if m not in fold_results[0]['metrics']]
+        missing = [m for m in metrics if m not in fold_results[0]["metrics"]]
         if missing:
             raise ValueError(
                 f"Metric(s) {missing} were not calculated by this CVMetrics. "
@@ -782,14 +802,10 @@ def plot_cv_folds(
             )
 
     n_metrics = len(metrics)
-    class_names = list(fold_results[0]['metrics'][metrics[0]].keys())
+    class_names = list(fold_results[0]["metrics"][metrics[0]].keys())
     n_classes = len(class_names)
 
-    fig, axes = plt.subplots(
-        1, n_metrics,
-        figsize=figsize or (5 * n_metrics, 6),
-        squeeze=False
-    )
+    fig, axes = plt.subplots(1, n_metrics, figsize=figsize or (5 * n_metrics, 6), squeeze=False)
 
     colors = plt.cm.Set2(np.linspace(0, 1, n_classes))
 
@@ -801,20 +817,30 @@ def plot_cv_folds(
         points = []
         x_pos = 0.0
         for fold_idx in range(n_folds):
-            fold_data = fold_results[fold_idx]['metrics'][metric]
+            fold_data = fold_results[fold_idx]["metrics"][metric]
             for class_idx, cls in enumerate(class_names):
                 stats = fold_data[cls]
-                points.append((x_pos, class_idx, cls if fold_idx == 0 else None,
-                               float(stats['ci_lower']), float(stats['ci_upper']),
-                               float(stats['mean'])))
+                points.append(
+                    (
+                        x_pos,
+                        class_idx,
+                        cls if fold_idx == 0 else None,
+                        float(stats["ci_lower"]),
+                        float(stats["ci_upper"]),
+                        float(stats["mean"]),
+                    )
+                )
                 x_pos += 1
             x_pos += 0.5  # gap between folds
 
         finite = [v for point in points for v in point[3:] if np.isfinite(v)]
         lo_lim, hi_lim = (min(finite), max(finite)) if finite else (0.0, 1.0)
-        if (canonical in MetricsCalculator.LOG_SCALE_METRICS and lo_lim > 0
-                and hi_lim / lo_lim > _LOG_AXIS_SPAN):
-            ax.set_yscale('log')
+        if (
+            canonical in MetricsCalculator.LOG_SCALE_METRICS
+            and lo_lim > 0
+            and hi_lim / lo_lim > _LOG_AXIS_SPAN
+        ):
+            ax.set_yscale("log")
             lo_lim, hi_lim = lo_lim / 1.5, hi_lim * 1.5
         else:
             pad = 0.05 * (hi_lim - lo_lim) or 0.05
@@ -828,12 +854,19 @@ def plot_cv_folds(
             high = ci_hi if np.isfinite(ci_hi) else hi_lim
             centre = (low + high) / 2
             ax.errorbar(
-                x, centre, yerr=[[centre - low], [high - centre]], fmt='none',
-                ecolor=colors[class_idx], capsize=5, capthick=2, linewidth=2,
-                alpha=0.8, label=label,
+                x,
+                centre,
+                yerr=[[centre - low], [high - centre]],
+                fmt="none",
+                ecolor=colors[class_idx],
+                capsize=5,
+                capthick=2,
+                linewidth=2,
+                alpha=0.8,
+                label=label,
             )
             if np.isfinite(mean):
-                ax.plot(x, mean, 'o', markersize=8, color=colors[class_idx], alpha=0.8)
+                ax.plot(x, mean, "o", markersize=8, color=colors[class_idx], alpha=0.8)
         ax.set_ylim(lo_lim, hi_lim)
 
         # X-axis tick labels
@@ -843,14 +876,14 @@ def plot_cv_folds(
         for fold_idx in range(n_folds):
             mid = pos + (n_classes - 1) / 2
             tick_positions.append(mid)
-            tick_labels.append(f'Fold {fold_idx}')
+            tick_labels.append(f"Fold {fold_idx}")
             pos += n_classes + 0.5
 
         ax.set_xticks(tick_positions)
         ax.set_xticklabels(tick_labels)
         ax.set_ylabel(_display_name(metric), fontsize=11)
-        ax.grid(True, alpha=0.3, axis='y')
-        ax.legend(loc='lower right', fontsize=9)
+        ax.grid(True, alpha=0.3, axis="y")
+        ax.legend(loc="lower right", fontsize=9)
 
     if title is not None:
         fig.suptitle(title, fontsize=14, y=1.02)
@@ -863,17 +896,19 @@ def plot_cv_folds(
 # plot_roc_curve
 # =========================================================================
 
+
 def plot_roc_curve(
-        model: Any,
-        class_name: str | None = None,
-        class_index: int = 0,
-        ci: float = 0.95,
-        show_ci: bool = True,
-        show_diagonal: bool = True,
-        n_samples: int | None = None,
-        figsize: tuple[float, float] | None = None,
-        ax: Any | None = None,
-        title: str | None = None) -> Any:
+    model: Any,
+    class_name: str | None = None,
+    class_index: int = 0,
+    ci: float = 0.95,
+    show_ci: bool = True,
+    show_diagonal: bool = True,
+    n_samples: int | None = None,
+    figsize: tuple[float, float] | None = None,
+    ax: Any | None = None,
+    title: str | None = None,
+) -> Any:
     """Plot a Bayesian ROC curve with credible region from posterior samples.
 
     Generates an ROC scatter/density plot using the posterior samples of
@@ -922,28 +957,26 @@ def plot_roc_curve(
     from matplotlib.patches import Ellipse
 
     utils.calculate_ci_bounds(ci)  # validates ci
-    _require_metric(model, 'sensitivity')
-    _require_metric(model, 'specificity')
+    _require_metric(model, "sensitivity")
+    _require_metric(model, "specificity")
 
     class_name = _resolve_class_name(model, class_name, class_index)
 
-    sens_data = _get_metric_data(model, 'sensitivity')
-    spec_data = _get_metric_data(model, 'specificity')
+    sens_data = _get_metric_data(model, "sensitivity")
+    spec_data = _get_metric_data(model, "specificity")
     sens_stats = sens_data[class_name]
     spec_stats = spec_data[class_name]
 
-    if 'samples' not in sens_stats or 'samples' not in spec_stats:
+    if "samples" not in sens_stats or "samples" not in spec_stats:
         raise _no_samples_error(model, "plot_roc_curve")
 
-    tpr_samples = sens_stats['samples']
-    fpr_samples = 1.0 - spec_stats['samples']
+    tpr_samples = sens_stats["samples"]
+    fpr_samples = 1.0 - spec_stats["samples"]
 
     # Cap samples for readability
     max_plot = n_samples or min(5000, len(tpr_samples))
     if len(tpr_samples) > max_plot:
-        idx = np.random.default_rng(0).choice(
-            len(tpr_samples), max_plot, replace=False
-        )
+        idx = np.random.default_rng(0).choice(len(tpr_samples), max_plot, replace=False)
         tpr_plot = tpr_samples[idx]
         fpr_plot = fpr_samples[idx]
     else:
@@ -955,17 +988,25 @@ def plot_roc_curve(
 
     # Scatter posterior samples
     ax.scatter(
-        fpr_plot, tpr_plot,
-        alpha=0.15, s=8, color='steelblue',
-        label='Posterior samples', rasterized=True
+        fpr_plot,
+        tpr_plot,
+        alpha=0.15,
+        s=8,
+        color="steelblue",
+        label="Posterior samples",
+        rasterized=True,
     )
 
     # Mean operating point
     fpr_mean = float(np.mean(fpr_samples))
     tpr_mean = float(np.mean(tpr_samples))
     ax.plot(
-        fpr_mean, tpr_mean, 'ro', markersize=10, zorder=5,
-        label=f'Mean ({fpr_mean:.3f}, {tpr_mean:.3f})'
+        fpr_mean,
+        tpr_mean,
+        "ro",
+        markersize=10,
+        zorder=5,
+        label=f"Mean ({fpr_mean:.3f}, {tpr_mean:.3f})",
     )
 
     # Joint posterior confidence ellipse
@@ -984,36 +1025,37 @@ def plot_roc_curve(
             height = 2.0 * np.sqrt(chi2_scale * eigenvalues[1])
 
             # Rotation angle from first eigenvector
-            angle = np.degrees(
-                np.arctan2(eigenvectors[1, 0], eigenvectors[0, 0])
-            )
+            angle = np.degrees(np.arctan2(eigenvectors[1, 0], eigenvectors[0, 0]))
 
             ellipse = Ellipse(
                 xy=(fpr_mean, tpr_mean),
-                width=width, height=height,
+                width=width,
+                height=height,
                 angle=angle,
-                linewidth=2, edgecolor='red', facecolor='red',
-                alpha=0.1, linestyle='--',
-                label=f'{_ci_label(ci)} CI (joint posterior)',
+                linewidth=2,
+                edgecolor="red",
+                facecolor="red",
+                alpha=0.1,
+                linestyle="--",
+                label=f"{_ci_label(ci)} CI (joint posterior)",
             )
             ax.add_patch(ellipse)
         else:
             warnings.warn(
-                "Covariance of (FPR, TPR) is near-degenerate; "
-                "confidence ellipse not drawn.",
-                stacklevel=2
+                "Covariance of (FPR, TPR) is near-degenerate; confidence ellipse not drawn.",
+                stacklevel=2,
             )
 
     if show_diagonal:
-        ax.plot([0, 1], [0, 1], 'k--', alpha=0.5, label='Random classifier')
+        ax.plot([0, 1], [0, 1], "k--", alpha=0.5, label="Random classifier")
 
-    ax.set_xlabel(f'False Positive Rate, 1 - Specificity ({class_name})', fontsize=12)
-    ax.set_ylabel(f'True Positive Rate, Sensitivity ({class_name})', fontsize=12)
+    ax.set_xlabel(f"False Positive Rate, 1 - Specificity ({class_name})", fontsize=12)
+    ax.set_ylabel(f"True Positive Rate, Sensitivity ({class_name})", fontsize=12)
     ax.set_xlim(-0.02, 1.02)
     ax.set_ylim(-0.02, 1.02)
-    ax.set_aspect('equal')
+    ax.set_aspect("equal")
     ax.grid(True, alpha=0.3)
-    ax.legend(loc='lower right', fontsize=9)
+    ax.legend(loc="lower right", fontsize=9)
 
     if title is not None:
         ax.set_title(title, fontsize=14)
@@ -1025,15 +1067,17 @@ def plot_roc_curve(
 # plot_ci_width
 # =========================================================================
 
+
 def plot_ci_width(
-        model: Any,
-        metric: str,
-        class_name: str | None = None,
-        class_index: int = 0,
-        ci_range: np.ndarray | None = None,
-        figsize: tuple[float, float] | None = None,
-        ax: Any | None = None,
-        title: str | None = None) -> Any:
+    model: Any,
+    metric: str,
+    class_name: str | None = None,
+    class_index: int = 0,
+    ci_range: np.ndarray | None = None,
+    figsize: tuple[float, float] | None = None,
+    ax: Any | None = None,
+    title: str | None = None,
+) -> Any:
     """Plot how credible interval width varies with confidence level.
 
     Computes the CI width at multiple confidence levels from the stored
@@ -1075,10 +1119,10 @@ def plot_ci_width(
     data = _get_metric_data(model, metric)
     stats = data[class_name]
 
-    if 'samples' not in stats:
+    if "samples" not in stats:
         raise _no_samples_error(model, "plot_ci_width")
 
-    samples = stats['samples']
+    samples = stats["samples"]
 
     if ci_range is None:
         ci_range = np.linspace(0.50, 0.99, 20)
@@ -1096,21 +1140,21 @@ def plot_ci_width(
     if ax is None:
         _, ax = plt.subplots(figsize=figsize or (8, 5))
 
-    ax.plot(
-        ci_range * 100, widths,
-        'o-', linewidth=2, markersize=6, color='steelblue'
-    )
+    ax.plot(ci_range * 100, widths, "o-", linewidth=2, markersize=6, color="steelblue")
 
     # Reference lines at common CI levels (computed exactly at those levels)
-    for ref, clr in [(0.90, 'orange'), (0.95, 'green')]:
+    for ref, clr in [(0.90, "orange"), (0.95, "green")]:
         ref_width = interval_width(ref)
         ax.axhline(
-            ref_width, color=clr, linestyle='--', alpha=0.5,
-            label=f'{_ci_label(ref)} CI width: {_fmt(ref_width)}'
+            ref_width,
+            color=clr,
+            linestyle="--",
+            alpha=0.5,
+            label=f"{_ci_label(ref)} CI width: {_fmt(ref_width)}",
         )
 
-    ax.set_xlabel('Credible Level (%)', fontsize=12)
-    ax.set_ylabel(f'{_display_name(metric)} Interval Width ({class_name})', fontsize=12)
+    ax.set_xlabel("Credible Level (%)", fontsize=12)
+    ax.set_ylabel(f"{_display_name(metric)} Interval Width ({class_name})", fontsize=12)
     ax.grid(True, alpha=0.3)
     ax.legend(fontsize=9)
 

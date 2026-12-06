@@ -19,12 +19,12 @@ from mcmetrics.core import MCMetrics, _format_bytes
 from mcmetrics.metrics import MetricResults, MetricsCalculator
 from mcmetrics.sampler import SeedLike, _child_seed, _seed_sequence
 
-__all__ = ['CVMetrics']
+__all__ = ["CVMetrics"]
 
 
 def _take(data: Any, indices: np.ndarray) -> Any:
     """Rows of data at the given indices (arrays, sparse matrices, DataFrames, lists)."""
-    if hasattr(data, 'iloc'):
+    if hasattr(data, "iloc"):
         return data.iloc[indices]
     if isinstance(data, (list, tuple)):
         return [data[i] for i in indices]
@@ -72,16 +72,18 @@ class CVMetrics:
         >>> results = cv_model.get_results()
     """
 
-    def __init__(self,
-                 estimator: BaseEstimator,
-                 cv: Any = None,
-                 n_samples: int = 100_000,
-                 metrics: str | Sequence[str] | None = None,
-                 class_names: list[str] | None = None,
-                 n_threads: int | None = None,
-                 prior: float | int | np.ndarray = 1,
-                 labels: Sequence | np.ndarray | None = None,
-                 seed: SeedLike = None):
+    def __init__(
+        self,
+        estimator: BaseEstimator,
+        cv: Any = None,
+        n_samples: int = 100_000,
+        metrics: str | Sequence[str] | None = None,
+        class_names: list[str] | None = None,
+        n_threads: int | None = None,
+        prior: float | int | np.ndarray = 1,
+        labels: Sequence | np.ndarray | None = None,
+        seed: SeedLike = None,
+    ):
         """Initialize CVMetrics.
 
         Args:
@@ -133,7 +135,7 @@ class CVMetrics:
 
         # Metric names as given (validated); results use canonical names
         if metrics is None:
-            metrics = ['accuracy', 'sensitivity', 'specificity']
+            metrics = ["accuracy", "sensitivity", "specificity"]
         self.metrics = utils.validate_metrics_list(metrics)
         self._canonical_metrics = MetricsCalculator.resolve_metrics(self.metrics)
 
@@ -142,11 +144,13 @@ class CVMetrics:
         self.aggregated_results: MetricResults = MetricResults()
         self._is_fitted = False
 
-    def fit(self,
-            X: Any,  # noqa: N803 (sklearn convention)
-            y: Any,
-            ci: float | None = None,
-            groups: Any = None) -> 'CVMetrics':
+    def fit(
+        self,
+        X: Any,  # noqa: N803 (sklearn convention)
+        y: Any,
+        ci: float | None = None,
+        groups: Any = None,
+    ) -> "CVMetrics":
         """Fit estimator with cross-validation and calculate metrics.
 
         For each CV fold:
@@ -180,7 +184,7 @@ class CVMetrics:
                 "samples so they can be pooled across folds."
             )
         target_type = type_of_target(y_arr)
-        if target_type not in ('binary', 'multiclass'):
+        if target_type not in ("binary", "multiclass"):
             raise ValueError(
                 f"CVMetrics needs class labels in y, but y is {target_type}. "
                 "Use a classifier and the class labels it should predict."
@@ -230,7 +234,7 @@ class CVMetrics:
             estimator_clone.fit(X_train, y_train)
             y_pred = estimator_clone.predict(X_test)
             pred_type = type_of_target(y_pred)
-            if pred_type not in ('binary', 'multiclass'):
+            if pred_type not in ("binary", "multiclass"):
                 raise ValueError(
                     f"The estimator's predictions in fold {fold_idx} are {pred_type}, "
                     "not class labels; CVMetrics needs a classifier."
@@ -248,19 +252,21 @@ class CVMetrics:
             fold_model.sample(
                 n=self.n_samples,
                 metrics=self._canonical_metrics,
-                storage_mode='memory',
+                storage_mode="memory",
                 n_threads=self.n_threads,
             )
             fold_model.calculate_metric(self._canonical_metrics, ci=ci)
 
-            fold_results.append({
-                'fold': fold_idx,
-                'train_size': len(train_idx),
-                'test_size': len(test_idx),
-                'confusion_matrix': fold_model.confusion_matrix,
-                'metrics': fold_model.get_results(),
-                'model': fold_model,
-            })
+            fold_results.append(
+                {
+                    "fold": fold_idx,
+                    "train_size": len(train_idx),
+                    "test_size": len(test_idx),
+                    "confusion_matrix": fold_model.confusion_matrix,
+                    "metrics": fold_model.get_results(),
+                    "model": fold_model,
+                }
+            )
 
         if not fold_results:
             raise ValueError("The cross-validation splitter produced no folds.")
@@ -290,8 +296,9 @@ class CVMetrics:
         utils.validate_prior(prior, shape if shape else (2, 2))
         return prior
 
-    def _warn_if_memory_heavy(self, splitter: Any, features: Any, y: np.ndarray, groups: Any,
-                              n_classes: int) -> None:
+    def _warn_if_memory_heavy(
+        self, splitter: Any, features: Any, y: np.ndarray, groups: Any, n_classes: int
+    ) -> None:
         """Warn when the folds together would keep a lot of samples in RAM."""
         try:
             n_folds = splitter.get_n_splits(features, y, groups)
@@ -324,38 +331,38 @@ class CVMetrics:
         cil, ciu = utils.calculate_ci_bounds(ci)
         self.aggregated_results = MetricResults()
 
-        class_names = list(self.fold_results[0]['metrics'][self._canonical_metrics[0]])
+        class_names = list(self.fold_results[0]["metrics"][self._canonical_metrics[0]])
 
         for metric_name in self._canonical_metrics:
             metric_aggregated = {}
             for class_name in class_names:
-                fold_stats = [fold['metrics'][metric_name][class_name]
-                              for fold in self.fold_results]
-                means = [float(s['mean']) for s in fold_stats]
-                stds = [float(s['std']) for s in fold_stats]
-                pooled = np.concatenate([np.asarray(s['samples']) for s in fold_stats])
+                fold_stats = [
+                    fold["metrics"][metric_name][class_name] for fold in self.fold_results
+                ]
+                means = [float(s["mean"]) for s in fold_stats]
+                stds = [float(s["std"]) for s in fold_stats]
+                pooled = np.concatenate([np.asarray(s["samples"]) for s in fold_stats])
                 stats, _ = utils.summarize_samples(pooled, cil, ciu)
 
                 with warnings.catch_warnings():
-                    warnings.simplefilter('ignore', RuntimeWarning)
-                    across = float(np.std(means, ddof=1)) if len(means) > 1 else float('nan')
+                    warnings.simplefilter("ignore", RuntimeWarning)
+                    across = float(np.std(means, ddof=1)) if len(means) > 1 else float("nan")
 
                 metric_aggregated[class_name] = {
-                    'mean': stats['mean'],
-                    'std': stats['std'],
-                    'std_across_folds': across,
-                    'min': float(np.min(means)),
-                    'max': float(np.max(means)),
-                    'ci_lower': stats['ci_lower'],
-                    'ci_upper': stats['ci_upper'],
-                    'fold_means': means,
-                    'fold_stds': stds,
+                    "mean": stats["mean"],
+                    "std": stats["std"],
+                    "std_across_folds": across,
+                    "min": float(np.min(means)),
+                    "max": float(np.max(means)),
+                    "ci_lower": stats["ci_lower"],
+                    "ci_upper": stats["ci_upper"],
+                    "fold_means": means,
+                    "fold_stds": stds,
                 }
 
             self.aggregated_results[metric_name] = metric_aggregated
 
-    def get_results(self,
-                    aggregate: bool = True) -> MetricResults | list[dict[str, Any]]:
+    def get_results(self, aggregate: bool = True) -> MetricResults | list[dict[str, Any]]:
         """Get cross-validation results.
 
         Args:
@@ -405,8 +412,7 @@ class CVMetrics:
 
         if fold < 0 or fold >= len(self.fold_results):
             raise IndexError(
-                f"Fold {fold} out of range. "
-                f"Valid range: 0-{len(self.fold_results) - 1}"
+                f"Fold {fold} out of range. Valid range: 0-{len(self.fold_results) - 1}"
             )
 
         return self.fold_results[fold]
@@ -424,7 +430,7 @@ class CVMetrics:
         if not self._is_fitted:
             raise RuntimeError("Model not fitted. Call fit(X, y) first.")
 
-        return [fold['model'] for fold in self.fold_results]
+        return [fold["model"] for fold in self.fold_results]
 
     def summary(self) -> dict[str, dict[str, dict[str, float]]]:
         """Get concise summary of aggregated results.
@@ -447,19 +453,18 @@ class CVMetrics:
 
             for class_name, class_stats in metric_data.items():
                 summary[metric_name][class_name] = {
-                    'mean': class_stats['mean'],
-                    'std': class_stats['std'],
-                    'std_across_folds': class_stats['std_across_folds'],
-                    'ci_lower': class_stats['ci_lower'],
-                    'ci_upper': class_stats['ci_upper']
+                    "mean": class_stats["mean"],
+                    "std": class_stats["std"],
+                    "std_across_folds": class_stats["std_across_folds"],
+                    "ci_lower": class_stats["ci_lower"],
+                    "ci_upper": class_stats["ci_upper"],
                 }
 
         return summary
 
     def __repr__(self) -> str:
         """String representation."""
-        status = (f"fitted, {len(self.fold_results)} folds" if self._is_fitted
-                  else "not fitted")
+        status = f"fitted, {len(self.fold_results)} folds" if self._is_fitted else "not fitted"
 
         cv_text = f"{self.cv}-fold" if isinstance(self.cv, int) else self.cv.__class__.__name__
         return (
