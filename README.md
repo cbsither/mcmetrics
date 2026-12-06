@@ -201,6 +201,8 @@ restored = MCMetrics.load("analysis.pkl")   # uses pickle: only load files you t
 restored.sample(n=100_000)
 ```
 
+A file saved with NumPy 2 cannot be loaded with NumPy 1.x.
+
 `sample()` and `calculate_metric()` return the model, so calls can be chained, as in
 `model.sample(n=100_000).calculate_metric("f1_score")`. Used as a context manager,
 `with MCMetrics(...) as model:` releases the samples when the block ends.
