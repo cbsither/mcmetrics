@@ -435,14 +435,15 @@ class MetricsCalculator:
         values = cls.compute_metric_values(cm[np.newaxis], [metric_name])
         return float(values[metric_name][0, j])
 
-    def _warn_nan(self, metric: str, class_name: str, n_nan: int, n_total: int) -> None:
+    def _warn_nan(self, metric: str, class_name: str, n_nan: int, n_total: int,
+                  stacklevel: int = 4) -> None:
         warnings.warn(
             f"{n_nan:,} of {n_total:,} posterior samples of '{metric}' for "
             f"{class_name} are undefined (NaN) and were left out of its summary "
             "statistics. This happens when a denominator is zero in some draws, for "
             "example with a very small prior on an empty row or column.",
             RuntimeWarning,
-            stacklevel=4,
+            stacklevel=stacklevel,
         )
 
     def _calculate_storage(self,
@@ -462,27 +463,58 @@ class MetricsCalculator:
             raise RuntimeError("No samples available. Call model.sample(n) first.")
 
         # Raw metric samples are kept only when the sample count is manageable;
-        # otherwise compute one metric at a time to limit memory.
+        # otherwise compute one metric at a time to limit memory. A metric whose
+        # kept samples already cover every sample (for example when only its
+        # interval changes) is summarized again without being recomputed.
         keep_samples = n_samples <= constants.SAMPLE_THRESHOLD
-        batches = [metrics] if keep_samples else [[metric] for metric in metrics]
-
+        to_compute = []
+        for metric in metrics:
+            kept = self._kept_samples(metric, n_samples) if keep_samples else None
+            if kept is None:
+                to_compute.append(metric)
+            else:
+                self.results[metric] = self._summarize(metric, kept, cil, ciu, n_samples, True)
+        batches = [to_compute] if keep_samples else [[metric] for metric in to_compute]
         for batch in batches:
+            if not batch:
+                continue
             values = self.compute_metric_values(cm_samples, batch)
             for metric in batch:
                 metric_values = values.pop(metric)
-                metric_results = {}
-                for class_idx, class_name in enumerate(self.class_names):
-                    class_values = metric_values[:, class_idx]
-                    stats, n_nan = utils.summarize_samples(
-                        class_values, cil, ciu, log_scale=metric in self.LOG_SCALE_METRICS
-                    )
-                    if n_nan:
-                        self._warn_nan(metric, class_name, n_nan, n_samples)
-                    result: dict[str, Any] = dict(stats)
-                    if keep_samples:
-                        result['samples'] = class_values
-                    metric_results[class_name] = result
-                self.results[metric] = metric_results
+                per_class = {name: metric_values[:, idx]
+                             for idx, name in enumerate(self.class_names)}
+                self.results[metric] = self._summarize(
+                    metric, per_class, cil, ciu, n_samples, keep_samples
+                )
+
+    def _kept_samples(self, metric: str, n_samples: int) -> dict[str, np.ndarray] | None:
+        """A metric's kept samples for each class, if they cover all n_samples."""
+        entry = self.results.get(metric)
+        if not entry:
+            return None
+        kept = {}
+        for class_name in self.class_names:
+            samples = entry.get(class_name, {}).get('samples')
+            if samples is None or len(samples) != n_samples:
+                return None
+            kept[class_name] = samples
+        return kept
+
+    def _summarize(self, metric: str, per_class: dict[str, np.ndarray], cil: float,
+                   ciu: float, n_samples: int, keep_samples: bool) -> dict[str, Any]:
+        """Summary statistics of one metric for every class (with its samples if kept)."""
+        metric_results = {}
+        for class_name, class_values in per_class.items():
+            stats, n_nan = utils.summarize_samples(
+                class_values, cil, ciu, log_scale=metric in self.LOG_SCALE_METRICS
+            )
+            if n_nan:
+                self._warn_nan(metric, class_name, n_nan, n_samples, stacklevel=5)
+            result: dict[str, Any] = dict(stats)
+            if keep_samples:
+                result['samples'] = class_values
+            metric_results[class_name] = result
+        return metric_results
 
     def _calculate_streaming(self,
                              metrics: list[str],

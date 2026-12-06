@@ -153,6 +153,24 @@ class InMemoryStorage(SampleStorage):
         """Get number of stored samples."""
         return self._sample_count
 
+    def truncate(self, n: int) -> None:
+        """Keep only the first n samples (used to undo an interrupted append)."""
+        if n >= self._sample_count:
+            return
+        kept: list[np.ndarray] = []
+        remaining = n
+        for chunk in self._chunks:
+            if remaining <= 0:
+                break
+            if chunk.shape[0] <= remaining:
+                kept.append(chunk)
+                remaining -= chunk.shape[0]
+            else:
+                kept.append(chunk[:remaining].copy())  # a copy frees the dropped tail
+                remaining = 0
+        self._chunks = kept
+        self._sample_count = n
+
     def get_matrix_shape(self) -> tuple[int, int]:
         """Get confusion matrix shape."""
         return self._matrix_shape  # type: ignore[return-value]

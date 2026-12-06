@@ -261,23 +261,44 @@ class MCMetrics:
                 )
 
         if mode == 'memory':
-            total = n + (self._sample_count if appending else 0)
-            self._warn_if_memory_heavy(total, canonical)
+            existing = self._sample_count if appending else 0
+            n_recalculated = (len(self.calculator._ci_bounds)
+                              if appending and self.calculator is not None else 0)
+            self._warn_if_memory_heavy(n + existing, canonical, existing, n_recalculated)
 
         if not appending and self.storage is not None:
-            self.close()  # resample: release the old samples before drawing new ones
+            # resample: discard the old samples and results first, so their
+            # memory is free; if this call then fails, the model is empty.
+            self.close()
+            self.calculator = None
 
         # If sampling fails or is interrupted, the model is left as it was
         # before this call. Streaming storage is updated chunk by chunk, so a
-        # copy of its (small) summaries is kept; in-memory storage receives
-        # the new samples in one step at the end.
+        # copy of its small summaries is kept. In-memory storage and results
+        # are too large to copy, so their sample count, results and CI
+        # settings are noted and restored. The sampler's chunk count is
+        # restored too, so a seeded retry gives the same samples.
         saved = dict(self.__dict__)
+        spawned = self.sampler._n_spawned if self.sampler is not None else 0
+        memory_state = None
         if appending and self._is_streaming:
             saved.update(copy.deepcopy({'storage': self.storage, 'calculator': self.calculator}))
+        elif appending:
+            assert self.storage is not None and self.calculator is not None
+            memory_state = (self.storage.get_sample_count(),
+                            MetricResults(self.calculator.results),
+                            dict(self.calculator._ci_bounds))
         try:
             self._generate(n, mode, canonical, n_threads, appending)
         except BaseException:
             self.__dict__.update(saved)
+            if self.sampler is not None:
+                self.sampler._n_spawned = spawned
+            if memory_state is not None:
+                count, results, ci_bounds = memory_state
+                self.storage.truncate(count)  # type: ignore[union-attr]
+                self.calculator.results = results  # type: ignore[union-attr]
+                self.calculator._ci_bounds = ci_bounds  # type: ignore[union-attr]
             raise
         return self  # Allow method chaining
 
@@ -334,24 +355,39 @@ class MCMetrics:
                 )
         return current
 
-    def _warn_if_memory_heavy(self, n_total: int, metrics: list[str] | None) -> None:
-        """Warn when keeping n_total samples (and their metrics) needs a lot of RAM."""
+    def _warn_if_memory_heavy(self, n_total: int, metrics: list[str] | None,
+                              n_existing: int = 0, n_recalculated: int = 0) -> None:
+        """Warn when keeping n_total samples (and their metrics) needs a lot of RAM.
+
+        When n_existing samples are being added to, the estimate covers the
+        peak: the old and new samples and metric values are held together
+        while the n_recalculated metrics are recalculated.
+        """
         k = self.matrix_size
         matrix_bytes = n_total * k * k * 8
         metric_bytes = n_total * k * 8
         n_all = len(MetricsCalculator.CANONICAL_METRICS)
         if n_total <= constants.SAMPLE_THRESHOLD:
-            expected = matrix_bytes + metric_bytes * (len(metrics) if metrics else n_all)
+            steady = matrix_bytes + metric_bytes * (len(metrics) if metrics else n_all)
+            per_metric_peak = (n_existing + n_total) * k * 8
         else:  # metric samples are not kept; one metric is computed at a time
-            expected = matrix_bytes + metric_bytes
-        if expected <= constants.MEMORY_WARNING_BYTES:
+            steady = matrix_bytes + metric_bytes
+            per_metric_peak = metric_bytes
+            n_recalculated = min(n_recalculated, 1)
+        peak_bytes = 2 * matrix_bytes + per_metric_peak * n_recalculated if n_existing else 0
+        if max(steady, peak_bytes) <= constants.MEMORY_WARNING_BYTES:
             return
+        peak = (
+            f" Adding these samples briefly needs about {_format_bytes(peak_bytes)}, because "
+            "the old and new values are held together while the metrics are recalculated."
+            if peak_bytes > steady else ""
+        )
         warnings.warn(
             f"Keeping {n_total:,} posterior samples of a {k}x{k} confusion matrix in "
             f"RAM needs about {_format_bytes(matrix_bytes)}, plus about "
             f"{_format_bytes(metric_bytes)} for each metric calculated "
-            f"({_format_bytes(matrix_bytes + metric_bytes * n_all)} with all {n_all}). "
-            "If memory runs short, use storage_mode='streaming' with metrics=[...]; "
+            f"({_format_bytes(matrix_bytes + metric_bytes * n_all)} with all {n_all})."
+            f"{peak} If memory runs short, use storage_mode='streaming' with metrics=[...]; "
             "it keeps only summaries, so its memory use does not grow with n.",
             UserWarning,
             stacklevel=3,
@@ -518,9 +554,17 @@ class MCMetrics:
         return obj
 
     def close(self) -> None:
-        """Release the posterior samples. Calculated results stay available."""
+        """Release the posterior samples, including the metrics' samples.
+
+        Calculated results keep their summary statistics (mean, std, mode
+        and interval).
+        """
         if self.storage is not None:
             self.storage.close()
+        if self.calculator is not None:
+            for per_class in self.calculator.results.values():
+                for stats in per_class.values():
+                    stats.pop('samples', None)
         self.storage = None
         self._sample_count = 0
         self._is_streaming = False

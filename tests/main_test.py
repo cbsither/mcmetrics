@@ -162,13 +162,15 @@ def test_mcmetrics_get_summary():
 
 
 def test_mcmetrics_context_manager():
-    """Test context manager support."""
-    with MCMetrics(cm=FAUX_DATA) as obj:
+    """Leaving the block releases the samples, including the metrics' samples."""
+    with MCMetrics(cm=FAUX_DATA, seed=0) as obj:
         obj.sample(n=1_000)
         obj.calculate_metric('sensitivity')
-        results = obj.get_results('sensitivity')
+        assert 'samples' in obj.get_summary('sensitivity', 'Class 0')
 
-    assert results is not None, "Should get results in context"
+    assert obj.n_samples == 0 and obj.storage is None
+    summary = obj.get_summary('sensitivity', 'Class 0')
+    assert 'samples' not in summary and np.isfinite(summary['mean'])
 
 
 def test_mcmetrics_repr():
@@ -860,3 +862,94 @@ def test_non_numeric_ci_gets_a_type_error():
     model = MCMetrics(cm=[[5, 1], [2, 8]], seed=0).sample(n=1_000)
     with pytest.raises(TypeError, match="ci must be a number"):
         model.calculate_metric("sensitivity", ci="0.9")
+
+
+# ---------------------------------------------------------------------------
+# Interrupted calls, memory and interval changes
+# ---------------------------------------------------------------------------
+
+def _interrupt(*args, **kwargs):
+    raise KeyboardInterrupt
+
+
+@pytest.mark.parametrize("mode", ["memory", "streaming"])
+def test_interrupted_append_is_undone(monkeypatch, mode):
+    from mcmetrics.metrics import MetricsCalculator
+
+    def run(interrupt):
+        m = MCMetrics(cm=FAUX_DATA, seed=0)
+        m.sample(n=2_000, storage_mode=mode, metrics=["sensitivity"])
+        m.calculate_metric("sensitivity")
+        if interrupt:
+            with monkeypatch.context() as patch:
+                patch.setattr(MetricsCalculator, "recalculate", _interrupt)
+                with pytest.raises(KeyboardInterrupt):
+                    m.sample(n=2_000)
+            assert m.n_samples == 2_000
+            assert m.storage.get_sample_count() == 2_000
+            if mode == "memory":
+                assert len(m.get_summary("sensitivity", "Class 0")["samples"]) == 2_000
+        m.sample(n=2_000)   # a seeded retry gives the same samples as an uninterrupted run
+        return m.get_summary("sensitivity", "Class 0")["mean"]
+
+    assert run(interrupt=True) == run(interrupt=False)
+
+
+def test_interrupted_resample_leaves_an_empty_model(monkeypatch):
+    from mcmetrics.sampler import Sampler
+
+    m = MCMetrics(cm=FAUX_DATA, seed=0).sample(n=1_000)
+    m.calculate_metric("sensitivity")
+    monkeypatch.setattr(Sampler, "generate", _interrupt)
+    with pytest.raises(KeyboardInterrupt):
+        m.sample(n=1_000, resample=True)
+    assert m.n_samples == 0
+    with pytest.raises(RuntimeError):
+        m.get_results()   # no stale results from the discarded run
+
+
+def test_changing_the_interval_reuses_kept_samples(monkeypatch):
+    from mcmetrics.metrics import MetricsCalculator
+
+    m = MCMetrics(cm=FAUX_DATA, seed=0).sample(n=5_000)
+    m.calculate_metric("sensitivity")
+    kept = m.get_summary("sensitivity", "Class 0")["samples"]
+    monkeypatch.setattr(MetricsCalculator, "compute_metric_values", _interrupt)
+    m.calculate_metric("sensitivity", ci=0.5)   # would raise if recomputed
+    summary = m.get_summary("sensitivity", "Class 0")
+    assert summary["samples"] is kept
+    assert summary["ci_lower"] == pytest.approx(np.quantile(kept, 0.25), abs=1e-12)
+
+
+def test_warning_covers_the_peak_while_adding_samples(monkeypatch):
+    import warnings
+
+    from mcmetrics import constants
+    m = MCMetrics(cm=FAUX_DATA, seed=0)
+    m.sample(n=20_000, metrics=["sensitivity"])
+    m.calculate_metric(["sensitivity", "specificity", "precision"])
+    # Steady state for 40,000 samples with one metric: 40,000 * (32 + 16) bytes;
+    # adding them also holds the old and new values of the 3 calculated metrics.
+    monkeypatch.setattr(constants, "MEMORY_WARNING_BYTES", 3_000_000)
+    with pytest.warns(UserWarning, match="Adding these samples briefly needs"):
+        m.sample(n=20_000, metrics=["sensitivity"])
+    with warnings.catch_warnings():
+        warnings.simplefilter("error")
+        MCMetrics(cm=FAUX_DATA).sample(n=40_000, metrics=["sensitivity"])
+
+
+def test_error_in_a_chunk_cancels_the_queued_chunks(monkeypatch):
+    from mcmetrics.sampler import Sampler
+    from mcmetrics.storage import InMemoryStorage
+
+    calls = []
+
+    def failing_chunk(self, n, rng):
+        calls.append(n)
+        raise RuntimeError("chunk failed")
+
+    monkeypatch.setattr(Sampler, "_generate_chunk", failing_chunk)
+    sampler = Sampler(FAUX_DATA, prior=np.ones(FAUX_DATA.shape), n_threads=2, seed=0)
+    with pytest.raises(RuntimeError, match="chunk failed"):
+        sampler.generate(200_000, InMemoryStorage(FAUX_DATA.shape), chunk_size=1_000)
+    assert len(calls) < 200   # the 200 chunks were not all run

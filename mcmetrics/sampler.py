@@ -156,13 +156,19 @@ class Sampler:
                 fill_chunk(start, stop, self._next_rng())
             return
 
-        with ThreadPoolExecutor(max_workers=self.n_threads) as executor:
+        executor = ThreadPoolExecutor(max_workers=self.n_threads)
+        try:
             futures = [
                 executor.submit(fill_chunk, start, stop, self._next_rng())
                 for start, stop in bounds
             ]
             for future in futures:
                 future.result()
+        except BaseException:
+            # On Ctrl-C or an error, drop the queued chunks instead of waiting for them.
+            executor.shutdown(wait=False, cancel_futures=True)
+            raise
+        executor.shutdown(wait=True)
 
     def _stream(self, storage: SampleStorage, bounds: list[tuple[int, int]]) -> None:
         """Pass chunks to the storage in order, with few chunks in memory."""
@@ -173,7 +179,8 @@ class Sampler:
 
         window = self.n_threads + 2  # chunks generated but not yet consumed
         remaining = iter(bounds)
-        with ThreadPoolExecutor(max_workers=self.n_threads) as executor:
+        executor = ThreadPoolExecutor(max_workers=self.n_threads)
+        try:
             pending: deque[Future] = deque()
 
             def submit_next() -> None:
@@ -191,6 +198,10 @@ class Sampler:
                 storage.add_samples(chunk)
                 del chunk
                 submit_next()
+        except BaseException:
+            executor.shutdown(wait=False, cancel_futures=True)
+            raise
+        executor.shutdown(wait=True)
 
     def _generate_chunk(self, n: int, rng: np.random.Generator) -> np.ndarray:
         """Generate a chunk of confusion matrix samples.
