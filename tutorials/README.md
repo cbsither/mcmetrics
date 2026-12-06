@@ -12,6 +12,6 @@ Jupyter notebooks that walk through MCMetrics. Run them in order, or start with 
 The notebooks use datasets that ship with scikit-learn, so nothing is downloaded. They need the plotting extra and Jupyter:
 
 ```bash
-pip install "mcmetrics[plotting] @ git+https://github.com/cbsither/mcmetrics.git" jupyter
+pip install "mcmetrics[plotting]" jupyter
 jupyter lab
 ```
