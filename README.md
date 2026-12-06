@@ -79,6 +79,12 @@ entry for each class: read the one for the class you treat as positive. `get_res
 a dictionary keyed by metric, then class, then statistic: `mean`, `std`, `mode`, `ci_lower` and
 `ci_upper`, plus `samples` (the metric's posterior draws) in memory mode.
 
+## Tutorials
+
+The [tutorials](https://github.com/cbsither/mcmetrics/tree/main/tutorials) are Jupyter notebooks
+covering the basics and credible intervals, evaluating scikit-learn models, cross-validation, and
+screening curves and ROC plots.
+
 ## Usage
 
 ### From predictions
