@@ -26,17 +26,18 @@ def test_sampled_matrices_have_the_dirichlet_mean():
 
 
 @pytest.mark.parametrize("mode", ["memory", "streaming"])
-def test_metric_posteriors_are_the_exact_beta_distributions(mode):
+@pytest.mark.parametrize(("prior", "added"), [(None, 0.5), (1, 1)])
+def test_metric_posteriors_are_the_exact_beta_distributions(prior, added, mode):
     metrics = ["sensitivity", "precision", "specificity"]
-    model = MCMetrics(cm=CM, class_names=["negative", "positive"], seed=0)
+    model = MCMetrics(cm=CM, prior=prior, class_names=["negative", "positive"], seed=0)
     model.sample(n=200_000, storage_mode=mode, metrics=metrics)
     model.calculate_metric(metrics)
 
-    # With a prior of 1 per cell, these ratios of two cells are Beta-distributed.
+    # These ratios of two cells are Beta-distributed.
     expected = {
-        "sensitivity": stats.beta(45 + 1, 5 + 1),  # TP, FN of 'positive'
-        "precision": stats.beta(45 + 1, 10 + 1),  # TP, FP
-        "specificity": stats.beta(90 + 1, 10 + 1),  # TN, FP
+        "sensitivity": stats.beta(45 + added, 5 + added),  # TP, FN of 'positive'
+        "precision": stats.beta(45 + added, 10 + added),  # TP, FP
+        "specificity": stats.beta(90 + added, 10 + added),  # TN, FP
     }
     for metric, dist in expected.items():
         summary = model.get_summary(metric, "positive")

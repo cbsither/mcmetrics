@@ -96,8 +96,8 @@ class MCMetrics:
             y_true: True labels (alternative to cm).
             y_pred: Predicted labels (alternative to cm).
             prior: Dirichlet prior added to every cell (scalar or array,
-                default: 1, a flat prior over the confusion matrix cells;
-                with a hierarchy, 1 / number of classes).
+                default: 1 / number of classes, which adds one imaginary
+                test case for each class).
             class_names: List of class names (optional). Must have one name
                 per class.
             labels: Every class label, in the order wanted for the matrix
@@ -161,7 +161,7 @@ class MCMetrics:
         self.confusion_matrix = confusion
         self.model_name = model_name
         if prior is None:
-            prior = 1 if self.hierarchy is None else 1 / len(confusion)
+            prior = 1 / len(confusion)
         self.prior = utils.validate_prior(prior, confusion.shape)
 
         # Matrix dimensions

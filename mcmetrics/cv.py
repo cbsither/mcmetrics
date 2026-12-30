@@ -80,7 +80,7 @@ class CVMetrics:
         metrics: str | Sequence[str] | None = None,
         class_names: list[str] | None = None,
         n_threads: int | None = None,
-        prior: float | int | np.ndarray = 1,
+        prior: float | int | np.ndarray | None = None,
         labels: Sequence | np.ndarray | None = None,
         seed: SeedLike = None,
     ):
@@ -99,7 +99,8 @@ class CVMetrics:
                 specificity).
             class_names: List of class names (optional), one per class.
             n_threads: Number of threads for sampling (default: auto).
-            prior: Prior distribution (scalar or array, default: 1).
+            prior: Dirichlet prior added to every cell in every fold (scalar
+                or array, default: 1 / number of classes).
             labels: Every class label, in matrix order (optional; default:
                 the classes found in ``y``).
             seed: Seed for reproducible sampling. An int or SeedSequence
@@ -111,8 +112,7 @@ class CVMetrics:
             ...     estimator=RandomForestClassifier(),
             ...     cv=StratifiedKFold(n_splits=10),
             ...     n_samples=50_000,
-            ...     metrics=['sensitivity', 'specificity', 'ppv'],
-            ...     prior=1
+            ...     metrics=['sensitivity', 'specificity', 'ppv']
             ... )
         """
         self.estimator = estimator
@@ -285,6 +285,8 @@ class CVMetrics:
     @staticmethod
     def _check_prior(prior: Any) -> Any:
         """Check a prior before any fold is trained (its shape is checked in fit)."""
+        if prior is None:  # 1 / number of classes, known when fit sees the classes
+            return None
         try:
             shape = np.shape(prior)
         except ValueError:  # ragged nested lists

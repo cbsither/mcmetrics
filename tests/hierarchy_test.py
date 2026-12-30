@@ -321,13 +321,11 @@ class TestModel:
         assert width(model_of([REGION, PLACE])) > 1.3 * width(usual)
 
     def test_default_prior(self):
-        np.testing.assert_array_equal(model_of(REGION).prior, np.full((3, 3), 1 / 3))
-        np.testing.assert_array_equal(model_of(REGION, prior=1).prior, np.ones((3, 3)))
-        two = model_of(REGION, y_true=Y_TRUE % 2, y_pred=Y_PRED % 2)
-        np.testing.assert_array_equal(two.prior, np.full((2, 2), 0.5))
         usual = MCMetrics(y_true=Y_TRUE, y_pred=Y_PRED)
-        np.testing.assert_array_equal(usual.prior, np.ones((3, 3)))
         assert usual.hierarchy is None
+        np.testing.assert_array_equal(usual.prior, np.full((3, 3), 1 / 3))
+        np.testing.assert_array_equal(model_of(REGION).prior, usual.prior)
+        np.testing.assert_array_equal(model_of(REGION, prior=1).prior, np.ones((3, 3)))
 
     def test_labels_and_class_names(self):
         names = np.array(["ant", "bee", "fly"])

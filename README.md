@@ -1,7 +1,7 @@
 # Monte Carlo Metrics
 
 <p align="center">
-  <img src="https://raw.githubusercontent.com/cbsither/mcmetrics/main/data/figures/screening_curve.png" alt="Screening curve: positive predictive value against prevalence, with its 95% credible band, the tangent at the prevalence threshold, and the threshold marked at 0.127.">
+  <img src="https://raw.githubusercontent.com/cbsither/mcmetrics/main/data/figures/screening_curve.png" alt="Screening curve: positive predictive value against prevalence, with its 95% credible band, the tangent at the prevalence threshold, and the threshold marked at 0.109.">
 </p>
 
 Bayesian uncertainty quantification for machine learning classification metrics.
@@ -10,7 +10,7 @@ Bayesian uncertainty quantification for machine learning classification metrics.
 [![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](https://opensource.org/licenses/MIT)
 
 A classifier that detects 18 of 20 positive cases has an observed sensitivity of 0.90, but with
-only 20 cases the 95% credible interval runs from about 0.70 to 0.97. MCMetrics reports this
+only 20 cases the 95% credible interval runs from about 0.72 to 0.98. MCMetrics reports this
 uncertainty for 23 classification metrics. It draws plausible confusion matrices from the
 posterior distribution given your test results, computes each metric for every draw, and
 summarizes the resulting distribution with its mean, standard deviation, mode and credible
@@ -60,8 +60,8 @@ for metric in ["sensitivity", "precision"]:
 ```
 
 ```text
-sensitivity: 0.884 (95% CI 0.786 to 0.955)
-precision: 0.807 (95% CI 0.696 to 0.898)
+sensitivity: 0.892 (95% CI 0.794 to 0.960)
+precision: 0.812 (95% CI 0.702 to 0.903)
 ```
 
 ### Conventions
@@ -132,25 +132,26 @@ per class; otherwise `MCMetrics` raises a `ValueError`.
 
 ### Priors
 
-The prior adds pseudo-counts to the confusion matrix. By default it adds one to every cell
-(`prior=1`). Pass a smaller number to weaken it, or a matrix of the same shape as the confusion
-matrix for an informative prior:
+The prior adds pseudo-counts to the confusion matrix. By default every cell gets
+`1 / number of classes`, which adds one imaginary test case for each class: 0.5 per cell with two
+classes, 0.1 with ten. Pass another number to strengthen or weaken it, or a matrix of the same
+shape as the confusion matrix for an informative prior:
 
 ```python
-weak = MCMetrics(cm=cm, prior=0.5)
+flat = MCMetrics(cm=cm, prior=1)
 informed = MCMetrics(cm=cm, prior=np.array([[50, 5],
                                             [5, 50]]))
 ```
 
-One pseudo-count per cell is a flat prior over the cell probabilities. With two classes it is
-also flat for sensitivity, specificity, precision and negative predictive value, but not for
-metrics that combine more cells, such as accuracy, F1 or MCC. With more than two classes it is not
-flat even for sensitivity: before seeing any data it implies a Beta(1, K−1) distribution for K
-classes. With few test cases per class this pulls estimates down noticeably. A perfect 10-class
-classifier tested on 5 cases per class gets a posterior mean sensitivity of 0.40.
+With two classes the default is the Jeffreys prior. `prior=1`, the default up to version 1.0.1, is
+flat over the cell probabilities, but with many classes it pulls estimates down, because it gives
+every class as many imaginary test cases as there are classes. A perfect 10-class classifier
+tested on 5 cases per class gets a posterior mean sensitivity of 0.40 with `prior=1` and 0.85 with
+the default.
 
-With a [hierarchy](#test-cases-that-belong-together) the default is `1 / number of classes` per
-cell, which adds one imaginary test case for each class.
+If a ratio divides by a count of zero, as the positive likelihood ratio does when there are no
+false positives, the data give it no upper limit. Its mean and the upper end of its interval then
+come from the prior.
 
 A very small prior on an empty row or column can make cell probabilities underflow to zero, so
 that a metric is undefined (0/0) in some draws. Those draws are left out of the summaries, with a
@@ -180,7 +181,7 @@ for name, tested in [("independent", independent), ("grouped", grouped)]:
 ```
 
 ```text
-independent: 0.844 (95% CI 0.796 to 0.887)
+independent: 0.847 (95% CI 0.799 to 0.890)
 grouped: 0.847 (95% CI 0.755 to 0.920)
 ```
 
@@ -460,7 +461,7 @@ The results describe the population the test set was drawn from, so they assume:
 `Hierarchy(groups, equal_groups=False)` holds the groups of the test cases, and
 `Hierarchy.crossed(first, second)` holds two groupings that cross. Pass either as `hierarchy`.
 
-`CVMetrics(estimator, cv=None, n_samples=100_000, metrics=None, class_names=None, n_threads=None, prior=1, labels=None, seed=None)`
+`CVMetrics(estimator, cv=None, n_samples=100_000, metrics=None, class_names=None, n_threads=None, prior=None, labels=None, seed=None)`
 
 | Method | Description |
 |---|---|
