@@ -89,8 +89,8 @@ million samples (`constants.SAMPLE_THRESHOLD`).
 ## Tutorials
 
 The [tutorials](https://github.com/cbsither/mcmetrics/tree/main/tutorials) are Jupyter notebooks
-covering the basics and credible intervals, evaluating scikit-learn models, cross-validation, and
-screening curves and ROC plots.
+covering the basics and credible intervals, evaluating scikit-learn models, cross-validation,
+screening curves and ROC plots, and test cases that belong together.
 
 ## Usage
 
@@ -209,6 +209,9 @@ widest level matters more than the number of test cases. `MCMetrics` refuses few
 warns when the intervals can be too narrow: with fewer than 5 groups, or fewer than about 30 if
 there is only one level, when one group holds more than half of the test cases, and when a class
 occurs in fewer than 5 groups. `CVMetrics` does not take a hierarchy yet.
+
+The [hierarchy tutorial](https://github.com/cbsither/mcmetrics/blob/main/tutorials/05_hierarchies.ipynb)
+goes through an example step by step and checks how often its intervals are right.
 
 ### Credible intervals
 
