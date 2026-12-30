@@ -132,9 +132,9 @@ per class; otherwise `MCMetrics` raises a `ValueError`.
 
 ### Priors
 
-The prior adds pseudo-counts to the confusion matrix. The default, `prior=1`, adds one to every
-cell. Pass a smaller number to weaken it, or a matrix of the same shape as the confusion matrix
-for an informative prior:
+The prior adds pseudo-counts to the confusion matrix. By default it adds one to every cell
+(`prior=1`). Pass a smaller number to weaken it, or a matrix of the same shape as the confusion
+matrix for an informative prior:
 
 ```python
 weak = MCMetrics(cm=cm, prior=0.5)
@@ -149,9 +149,65 @@ flat even for sensitivity: before seeing any data it implies a Beta(1, K−1) di
 classes. With few test cases per class this pulls estimates down noticeably. A perfect 10-class
 classifier tested on 5 cases per class gets a posterior mean sensitivity of 0.40.
 
+With a [hierarchy](#test-cases-that-belong-together) the default is `1 / number of classes` per
+cell, which adds one imaginary test case for each class.
+
 A very small prior on an empty row or column can make cell probabilities underflow to zero, so
 that a metric is undefined (0/0) in some draws. Those draws are left out of the summaries, with a
 warning.
+
+### Test cases that belong together
+
+Test cases from one place, family, patient or month are usually more alike than others, so they
+say less than the same number of independent test cases. If they are treated as independent, the
+intervals are too narrow. Pass the groups as `hierarchy` to take them into account:
+
+```python
+rng = np.random.default_rng(1)
+region = np.repeat(np.arange(8), 30)   # 8 regions
+place = np.repeat(np.arange(24), 10)   # 3 places in each region, 10 specimens from each place
+accuracy = 0.8 + rng.normal(0, 0.1, 8)[region] + rng.normal(0, 0.1, 24)[place]
+y_true = rng.integers(2, size=240)
+y_pred = np.where(rng.random(240) < accuracy, y_true, 1 - y_true)
+
+independent = MCMetrics(y_true=y_true, y_pred=y_pred, seed=0)
+grouped = MCMetrics(y_true=y_true, y_pred=y_pred, hierarchy=[region, place], seed=0)
+for name, tested in [("independent", independent), ("grouped", grouped)]:
+    tested.sample(n=100_000).calculate_metric("accuracy")
+    stats = tested.get_summary("accuracy", "Class 1")
+    low, high = stats["ci_lower"], stats["ci_upper"]
+    print(f"{name}: {stats['mean']:.3f} (95% CI {low:.3f} to {high:.3f})")
+```
+
+```text
+independent: 0.844 (95% CI 0.796 to 0.887)
+grouped: 0.847 (95% CI 0.755 to 0.920)
+```
+
+`hierarchy` takes one sequence of labels, or several levels with the widest first: a list of
+sequences, a dict, a 2-D array or a DataFrame such as `specimens[["region", "place"]]`. A label
+counts within its wider group, so "site 1" in two regions is two places. For forecasts over time,
+pass the longest period that they cover, such as the month. A hierarchy needs `y_true` and
+`y_pred`, because a confusion matrix does not show which test case is in which group.
+
+`Hierarchy` offers two more options:
+
+```python
+from mcmetrics import Hierarchy
+
+# Every region counts the same, however many test cases it has
+Hierarchy([region, place], equal_groups=True)
+
+# Groupings that cross, such as places and photo sessions, or companies and months
+session = np.tile(np.arange(10), 24)
+Hierarchy.crossed([region, place], session)
+```
+
+The results describe the population that the groups come from, so the number of groups on the
+widest level matters more than the number of test cases. `MCMetrics` refuses fewer than 3 and
+warns when the intervals can be too narrow: with fewer than 5 groups, or fewer than about 30 if
+there is only one level, when one group holds more than half of the test cases, and when a class
+occurs in fewer than 5 groups. `CVMetrics` does not take a hierarchy yet.
 
 ### Credible intervals
 
@@ -361,9 +417,17 @@ probabilities is Dirichlet(counts + prior). Each posterior draw gives a plausibl
 matrix, each metric is computed for every draw, and the mean, standard deviation, mode and
 quantiles of the results summarize the metric's posterior.
 
+With a `hierarchy`, whole groups get random weights instead, as in a Bayesian bootstrap (Rubin,
+1981). Each draw gives every group of the widest level a random weight and shares it out at random
+among the groups inside it. The draw is the confusion matrix of all test cases with these weights,
+plus the prior, whose pseudo-counts count as independent test cases. With 5 or more groups on the
+widest level, their weights vary enough to make the interval of a mean as wide as a t interval. If
+groupings cross, a test case gets the product of its weights (Owen and Eckles, 2012).
+
 The results describe the population the test set was drawn from, so they assume:
 
-- The test cases are a random sample from that population and independent of each other.
+- The test cases are a random sample from that population and independent of each other. With a
+  `hierarchy`, the groups of the widest level are.
 - The class proportions in the test set match the population's. Sensitivity and specificity do
   not depend on prevalence, but precision, negative predictive value and accuracy do; the
   screening curve shows how precision changes with prevalence.
@@ -374,10 +438,14 @@ The results describe the population the test set was drawn from, so they assume:
 
 - Balayla, J. (2020). Prevalence threshold (φe) and the geometry of screening curves. *PLoS ONE*,
   15(10), e0240215. https://doi.org/10.1371/journal.pone.0240215
+- Owen, A. B., & Eckles, D. (2012). Bootstrapping data arrays of arbitrary order. *The Annals of
+  Applied Statistics*, 6(3), 895–927. https://doi.org/10.1214/12-AOAS547
+- Rubin, D. B. (1981). The Bayesian bootstrap. *The Annals of Statistics*, 9(1), 130–134.
+  https://doi.org/10.1214/aos/1176345338
 
 ## API summary
 
-`MCMetrics(model_name="model", cm=None, y_true=None, y_pred=None, prior=1, class_names=None, labels=None, seed=None)`
+`MCMetrics(model_name="model", cm=None, y_true=None, y_pred=None, prior=None, class_names=None, labels=None, seed=None, hierarchy=None, method="weights")`
 
 | Method or attribute | Description |
 |---|---|
@@ -388,6 +456,9 @@ The results describe the population the test set was drawn from, so they assume:
 | `save(path)`, `MCMetrics.load(path)` | Save or load a model with pickle |
 | `close()` | Release the samples, including the metrics' samples; results keep their summary statistics |
 | `confusion_matrix`, `class_names`, `n_classes`, `n_samples`, `is_streaming` | Model state |
+
+`Hierarchy(groups, equal_groups=False)` holds the groups of the test cases, and
+`Hierarchy.crossed(first, second)` holds two groupings that cross. Pass either as `hierarchy`.
 
 `CVMetrics(estimator, cv=None, n_samples=100_000, metrics=None, class_names=None, n_threads=None, prior=1, labels=None, seed=None)`
 

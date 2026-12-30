@@ -16,8 +16,9 @@ from sklearn.metrics import confusion_matrix as sklearn_cm
 from sklearn.utils.multiclass import unique_labels
 
 from mcmetrics import constants, utils
+from mcmetrics.hierarchy import Hierarchy, weak_points
 from mcmetrics.metrics import MetricResults, MetricsCalculator
-from mcmetrics.sampler import Sampler, SeedLike
+from mcmetrics.sampler import Sampler, SeedLike, WeightedSampler
 from mcmetrics.storage import SampleStorage, StorageFactory
 
 __all__ = ["MCMetrics", "mcmetrics", "mc"]
@@ -48,6 +49,8 @@ class MCMetrics:
         prior: Prior distribution parameters.
         labels: Class labels, in confusion matrix order.
         class_names: List of class names.
+        hierarchy: Groups of test cases that belong together (None = all test
+            cases are independent).
         storage: Storage backend for samples.
         sampler: Sampler for generating posterior samples.
         calculator: Calculator for computing metrics.
@@ -64,7 +67,12 @@ class MCMetrics:
         >>> model.sample(n=50_000_000, metrics=['sensitivity', 'specificity'])
         >>> model.calculate_metric(['sensitivity', 'specificity'])
         >>> results = model.get_results()
+
+        >>> # Test cases from the same place are more alike than others
+        >>> model = MCMetrics(y_true=y_true, y_pred=y_pred, hierarchy=places)
     """
+
+    hierarchy: Hierarchy | None = None  # for models saved by versions without hierarchies
 
     def __init__(
         self,
@@ -72,10 +80,12 @@ class MCMetrics:
         cm: Any = None,
         y_true: Any = None,
         y_pred: Any = None,
-        prior: float | int | np.ndarray = 1,
+        prior: float | int | np.ndarray | None = None,
         class_names: list[str] | None = None,
         labels: Sequence | np.ndarray | None = None,
         seed: SeedLike = None,
+        hierarchy: Any = None,
+        method: str = "weights",
     ):
         """Initialize MCMetrics.
 
@@ -86,7 +96,8 @@ class MCMetrics:
             y_true: True labels (alternative to cm).
             y_pred: Predicted labels (alternative to cm).
             prior: Dirichlet prior added to every cell (scalar or array,
-                default: 1, a flat prior over the confusion matrix cells).
+                default: 1, a flat prior over the confusion matrix cells;
+                with a hierarchy, 1 / number of classes).
             class_names: List of class names (optional). Must have one name
                 per class.
             labels: Every class label, in the order wanted for the matrix
@@ -96,6 +107,13 @@ class MCMetrics:
                 With cm, gives one label per row.
             seed: Seed for reproducible sampling (int, SeedSequence or
                 Generator; default None = different samples each run).
+            hierarchy: Groups of test cases that belong together, such as the
+                place, family or patient that each one comes from. One label
+                per test case, several levels of labels with the widest
+                first, or a ``Hierarchy``. Needs y_true and y_pred. By
+                default all test cases are independent.
+            method: How to account for the hierarchy. The only method so far
+                is 'weights': random weights for whole groups.
 
         Raises:
             ValueError: If neither cm nor (y_true, y_pred) provided, or the
@@ -106,10 +124,17 @@ class MCMetrics:
                 f"model_name must be a string, got {type(model_name).__name__}. "
                 "Pass the confusion matrix by keyword: MCMetrics(cm=...)."
             )
+        if method != "weights":
+            raise ValueError(f"method must be 'weights', got {method!r}")
         from_predictions = cm is None
         if cm is not None:
             if y_true is not None or y_pred is not None:
                 raise ValueError("Pass either cm or y_true and y_pred, not both.")
+            if hierarchy is not None:
+                raise ValueError(
+                    "hierarchy needs y_true and y_pred, because a confusion matrix does not "
+                    "show which test case is in which group."
+                )
             raw = np.asarray(cm)
             if raw.dtype.kind not in "iuf":
                 raise TypeError(f"Confusion matrix must contain numbers, got dtype {raw.dtype}")
@@ -124,6 +149,9 @@ class MCMetrics:
                     )
         elif y_true is not None and y_pred is not None:
             confusion, labels = self._matrix_from_predictions(y_true, y_pred, labels)
+            if hierarchy is not None:
+                self._cells = self._cell_of_every_case(y_true, y_pred, labels)
+                self.hierarchy = self._check_hierarchy(hierarchy, len(self._cells))
         else:
             raise ValueError(
                 "Either confusion matrix (cm) or true and predicted labels "
@@ -132,6 +160,8 @@ class MCMetrics:
 
         self.confusion_matrix = confusion
         self.model_name = model_name
+        if prior is None:
+            prior = 1 if self.hierarchy is None else 1 / len(confusion)
         self.prior = utils.validate_prior(prior, confusion.shape)
 
         # Matrix dimensions
@@ -158,6 +188,11 @@ class MCMetrics:
                     ) from None
                 raise
             self.class_names = list(class_names)
+
+        if self.hierarchy is not None:
+            actual = self._cells // self.matrix_size
+            for weak_point in weak_points(self.hierarchy, actual, self.class_names):
+                warnings.warn(weak_point, UserWarning, stacklevel=2)
 
         # The sampler (created by the first sample() call) owns the random
         # stream; later calls continue it.
@@ -200,6 +235,27 @@ class MCMetrics:
         confusion = sklearn_cm(y_true, y_pred, labels=labels).astype(float)
         utils.validate_confusion_matrix(confusion)
         return confusion, labels
+
+    @staticmethod
+    def _cell_of_every_case(y_true: Any, y_pred: Any, labels: list) -> np.ndarray:
+        """Matrix cell of every test case, counted row by row."""
+        position = {label: i for i, label in enumerate(labels)}
+        actual, predicted = (
+            np.array([position[label] for label in np.ravel(y).tolist()]) for y in (y_true, y_pred)
+        )
+        cells: np.ndarray = actual * len(labels) + predicted
+        return cells
+
+    @staticmethod
+    def _check_hierarchy(groups: Any, n_cases: int) -> Hierarchy:
+        """The hierarchy as a ``Hierarchy`` of n_cases test cases."""
+        hierarchy = groups if isinstance(groups, Hierarchy) else Hierarchy(groups)
+        if len(hierarchy) != n_cases:
+            raise ValueError(
+                f"hierarchy must have one label per test case, but it has {len(hierarchy)} for "
+                f"{n_cases} test cases."
+            )
+        return hierarchy
 
     def sample(
         self,
@@ -323,12 +379,7 @@ class MCMetrics:
                 metrics=canonical,
             )
             if self.sampler is None:
-                self.sampler = Sampler(
-                    confusion_matrix=self.confusion_matrix,
-                    prior=self.prior,
-                    n_threads=n_threads,
-                    seed=self.seed,
-                )
+                self.sampler = self._new_sampler(n_threads)
             self.calculator = MetricsCalculator(
                 storage=self.storage,
                 class_names=self.class_names,
@@ -344,6 +395,24 @@ class MCMetrics:
 
         if appending:
             self.calculator.recalculate()
+
+    def _new_sampler(self, n_threads: int) -> Sampler:
+        """The sampler for independent test cases, or the one for a hierarchy."""
+        if self.hierarchy is None:
+            return Sampler(
+                confusion_matrix=self.confusion_matrix,
+                prior=self.prior,
+                n_threads=n_threads,
+                seed=self.seed,
+            )
+        return WeightedSampler(
+            cells=self._cells,
+            hierarchy=self.hierarchy,
+            confusion_matrix=self.confusion_matrix,
+            prior=self.prior,
+            n_threads=n_threads,
+            seed=self.seed,
+        )
 
     def _check_append_arguments(self, storage_mode: str, canonical: list[str] | None) -> str:
         """Check that arguments fit the samples being added to; return the mode."""
