@@ -1,18 +1,22 @@
-"""Sampler for generating posterior confusion matrix samples.
+"""Samplers for generating posterior confusion matrix samples.
 
 This module provides the Sampler class for generating confusion matrix samples
-from a Dirichlet posterior distribution with optional multithreading support.
+from a Dirichlet posterior distribution with optional multithreading support,
+and the WeightedSampler class for test cases that belong together in groups.
 """
 
 from collections import deque
 from concurrent.futures import Future, ThreadPoolExecutor
+from typing import NamedTuple
 
 import numpy as np
+from scipy import sparse, special
 
 from mcmetrics import constants, utils
+from mcmetrics.hierarchy import Grouping, Hierarchy
 from mcmetrics.storage import SampleStorage
 
-__all__ = ["Sampler"]
+__all__ = ["Sampler", "WeightedSampler"]
 
 SeedLike = int | np.random.Generator | np.random.SeedSequence | None
 
@@ -233,3 +237,141 @@ class Sampler:
         """
         self._seed_seq = _seed_sequence(seed)
         self._n_spawned = 0
+
+
+class WeightedSampler(Sampler):
+    """Generate posterior samples for test cases that belong together in groups.
+
+    In every draw each group gets a random weight, and the sample is the
+    confusion matrix of all test cases with these weights. The samples
+    therefore vary as much as the groups differ, whatever makes them differ.
+    A group's weight is shared out among the groups inside it, again at
+    random. If two groupings cross, a test case gets the product of its two
+    weights (Owen and Eckles, 2012).
+
+    The prior counts imaginary test cases that are independent of each other.
+    Each of them weighs as much as the number of real test cases that say as
+    much as one independent test case.
+    """
+
+    def __init__(
+        self,
+        cells: np.ndarray,
+        hierarchy: Hierarchy,
+        confusion_matrix: np.ndarray,
+        prior: float | np.ndarray,
+        n_threads: int = -1,
+        seed: SeedLike = None,
+    ):
+        """Initialize sampler.
+
+        Args:
+            cells: Matrix cell of every test case, counted row by row.
+            hierarchy: Groups of the test cases.
+            confusion_matrix: Observed confusion matrix of all test cases.
+            prior: Prior parameters (scalar, or same shape as confusion matrix).
+            n_threads: See ``Sampler``.
+            seed: See ``Sampler``.
+        """
+        super().__init__(confusion_matrix, prior, n_threads, seed)
+        groupings = hierarchy.groupings
+        counts_as = np.ones(len(cells))  # of every test case
+        if groupings[0].equal_groups:
+            widest = groupings[0].codes[0]
+            size = np.bincount(widest)
+            counts_as = (size.mean() / size)[widest]
+
+        self._levels = [_levels_of(grouping, counts_as) for grouping in groupings]
+        correct = cells // self.matrix_size == cells % self.matrix_size
+        self._effect = max(_design_effect(g.codes[-1], correct, counts_as) for g in groupings)
+
+        # Test cases in the same groups always get the same weight, so they are counted together.
+        together = groupings[0].codes[-1]
+        if len(groupings) == 2:
+            second = groupings[1].codes[-1]
+            pairs, together = np.unique(together * (second.max() + 1) + second, return_inverse=True)
+            self._pairs = np.divmod(pairs, second.max() + 1)
+        self._counts = sparse.csr_array(
+            (counts_as, (cells, together)), shape=(self.matrix_size**2, together.max() + 1)
+        )
+
+    def default_chunk_size(self) -> int:
+        """Samples per chunk: about four times ``constants.CHUNK_BYTES`` of samples or weights.
+
+        Small chunks are slow with tens of thousands of groups.
+        """
+        numbers_per_sample: int = max(self._counts.shape)
+        return max(constants.MIN_CHUNK_SIZE, 4 * constants.CHUNK_BYTES // (8 * numbers_per_sample))
+
+    def _generate_chunk(self, n: int, rng: np.random.Generator) -> np.ndarray:
+        """Generate a chunk of confusion matrix samples (see ``Sampler``)."""
+        weights = _draw_weights(self._levels[0], n, rng)
+        if len(self._levels) == 2:
+            first, second = self._pairs
+            weights = weights[first] * _draw_weights(self._levels[1], n, rng)[second]
+        samples = self._counts @ weights  # cells x draws
+        samples *= self._total / samples.sum(axis=0)
+        prior = self.prior.reshape(-1, 1)
+        samples += self._effect * rng.standard_gamma(prior, size=samples.shape)
+        samples *= self._total / samples.sum(axis=0)
+        chunk: np.ndarray = samples.T.reshape(n, self.matrix_size, self.matrix_size)
+        return chunk
+
+
+class _Level(NamedTuple):
+    """The groups of one level, and the groups of the lowest level that they consist of."""
+
+    shape: float  # of the gamma distribution of their weights
+    size: np.ndarray  # test cases per group, as a column
+    first: np.ndarray  # number of each group's first group of the lowest level
+    n_lowest: np.ndarray  # groups of the lowest level in each group
+
+
+def _levels_of(grouping: Grouping, counts_as: np.ndarray) -> list[_Level]:
+    """The levels of a grouping, the widest first."""
+    one_of_each = np.unique(grouping.codes[-1], return_index=True)[1]
+    levels = []
+    for i, code in enumerate(grouping.codes):
+        n_lowest = np.bincount(code[one_of_each])
+        levels.append(
+            _Level(
+                shape=_widest_shape(len(n_lowest)) if i == 0 else 1.0,
+                size=np.bincount(code, counts_as)[:, np.newaxis],
+                first=np.cumsum(n_lowest) - n_lowest,
+                n_lowest=n_lowest,
+            )
+        )
+    return levels
+
+
+def _widest_shape(n_groups: int) -> float:
+    """Shape of the gamma weights of the widest level.
+
+    Gives the mean of equally large groups the variance (t / z)**2 * s**2 / n_groups, so that its
+    95% interval is as wide as a t interval. For 3 and 4 groups that shape would be below 0.05,
+    which is the smallest one used.
+    """
+    ratio = (special.stdtrit(n_groups - 1, 0.975) / special.ndtri(0.975)) ** 2
+    return float(max(((n_groups - 1) / ratio - 1) / n_groups, 0.05))
+
+
+def _design_effect(group: np.ndarray, correct: np.ndarray, counts_as: np.ndarray) -> float:
+    """How many test cases say as much as one independent test case, judged by the accuracy."""
+    size = np.bincount(group, counts_as)
+    n_correct = np.bincount(group, counts_as * correct)
+    accuracy = (n_correct.sum() + 0.5) / (size.sum() + 1)
+    spread = np.sum((n_correct - accuracy * size) ** 2)
+    return float(np.clip(spread / (size.sum() * accuracy * (1 - accuracy)), 1.0, size.mean()))
+
+
+def _draw_weights(levels: list[_Level], n: int, rng: np.random.Generator) -> np.ndarray:
+    """Random weight of one test case in every group of the lowest level: groups x n."""
+    *wider, lowest = levels
+    weights = rng.standard_gamma(lowest.shape, size=(len(lowest.size), n)) * lowest.size
+    for level in reversed(wider):
+        # The groups inside share the weight of their wider group.
+        shared = rng.standard_gamma(level.shape, size=(len(level.size), n)) * level.size
+        shared /= np.maximum(np.add.reduceat(weights, level.first, axis=0), np.finfo(float).tiny)
+        weights *= np.repeat(shared, level.n_lowest, axis=0)
+    result: np.ndarray = weights / lowest.size
+    return result

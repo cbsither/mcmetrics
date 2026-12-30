@@ -20,6 +20,7 @@ from . import constants
 # Core classes
 from .core import MCMetrics, mc, mcmetrics
 from .cv import CVMetrics
+from .hierarchy import Hierarchy
 from .metrics import MetricResults, MetricsCalculator
 
 # Plotting
@@ -61,6 +62,7 @@ __all__ = [
     # Main classes
     "MCMetrics",
     "CVMetrics",
+    "Hierarchy",
     # Convenience functions
     "mcmetrics",
     "mc",
