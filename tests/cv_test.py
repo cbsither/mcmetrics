@@ -25,7 +25,7 @@ def test_cvmetrics_initialization():
 
     assert cv_model is not None, "Should create CVMetrics instance"
     assert cv_model.n_samples == 1_000, "Sample count should match"
-    assert cv_model.prior == 1, "Default prior should be 1"
+    assert cv_model.prior is None, "The default depends on the classes, which fit() sees"
 
 
 def test_cvmetrics_custom_prior():
@@ -499,6 +499,15 @@ def test_number_of_folds_is_stratified_even_for_unrecognised_classifiers():
         cv_model = _cv(Wrapper(), cv=5).fit(X_TEST[order], Y_TEST[order])
     for fold in cv_model.fold_results:
         assert fold["confusion_matrix"][1].sum() > 0  # every test fold has positives
+
+
+def test_default_prior_is_one_over_the_number_of_classes():
+    y = np.repeat([0, 1, 2], [90, 90, 20])  # in this order, every test fold lacks a class
+    cv_model = _cv(cv=KFold(n_splits=3), metrics="accuracy").fit(X_TEST, y)
+    for model in cv_model.get_fold_models():
+        assert (model.confusion_matrix.sum(axis=1) == 0).any()
+        np.testing.assert_array_equal(model.prior, np.full((3, 3), 1 / 3))
+    assert cv_model.prior is None
 
 
 def test_prior_is_checked_before_any_training():

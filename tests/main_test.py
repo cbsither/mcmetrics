@@ -763,16 +763,20 @@ class TestIntervalsAndEdgeCases:
 
 class TestHeavyTailsAndFailures:
     @pytest.mark.parametrize("mode", ["memory", "streaming"])
-    def test_likelihood_ratio_mode_is_stable(self, mode):
-        """Perfect classifier: the PLR mode (about 10.5) must not grow with n."""
+    @pytest.mark.parametrize(("prior", "low", "high"), [(1, 9, 12.5), (None, 12, 16.5)])
+    def test_likelihood_ratio_mode_is_stable(self, prior, low, high, mode):
+        """Perfect classifier: the PLR mode must not grow with n.
+
+        It is about 10.5 with one pseudo-count per cell, and 13.7 with the default of 0.5.
+        """
         modes = []
         for n in (20_000, 400_000):
-            m = MCMetrics(cm=np.array([[20, 0], [0, 20]]), seed=0)
+            m = MCMetrics(cm=np.array([[20, 0], [0, 20]]), prior=prior, seed=0)
             m.sample(n=n, metrics=["plr"], storage_mode=mode).calculate_metric("plr")
             stats = m.get_results()["plr"]["Class 0"]
             assert stats["ci_lower"] < stats["mode"] < stats["ci_upper"]
             modes.append(stats["mode"])
-        assert all(9 < mode_ < 12.5 for mode_ in modes)
+        assert all(low < mode_ < high for mode_ in modes)
 
     def test_interrupted_streaming_append_leaves_model_unchanged(self):
         from unittest import mock
@@ -841,6 +845,34 @@ def test_fractional_counts_are_accepted():
 def test_matrix_passed_as_model_name_gets_a_clear_error():
     with pytest.raises(TypeError, match="Pass the confusion matrix by keyword"):
         MCMetrics(np.array([[5, 1], [2, 8]]), seed=0)
+
+
+@pytest.mark.parametrize("n_classes", [2, 3, 10])
+def test_default_prior_is_one_over_the_number_of_classes(n_classes):
+    cm = 5 * np.eye(n_classes)
+    default, given = (MCMetrics(cm=cm, prior=p, seed=0) for p in (None, 1 / n_classes))
+    np.testing.assert_array_equal(default.prior, np.full(cm.shape, 1 / n_classes))
+    for model in (default, given):
+        model.sample(n=1_000)
+    np.testing.assert_array_equal(default.storage.get_samples(), given.storage.get_samples())
+
+
+def test_default_prior_counts_classes_that_do_not_occur():
+    model = MCMetrics(y_true=[0, 0, 2, 2], y_pred=[0, 2, 2, 2], labels=[0, 1, 2, 3])
+    np.testing.assert_array_equal(model.prior, np.full((4, 4), 0.25))
+
+
+def test_prior_of_one_gives_the_numbers_of_version_1_0_1():
+    """It was the default then. These are the numbers in that version's README."""
+    model = MCMetrics(cm=[[90, 10], [5, 45]], prior=1, seed=42).sample(n=100_000)
+    model.calculate_metric(["sensitivity", "precision"])
+    for metric, expected in [
+        ("sensitivity", (0.884, 0.786, 0.955)),
+        ("precision", (0.807, 0.696, 0.898)),
+    ]:
+        stats = model.get_summary(metric, "Class 1")
+        got = tuple(round(stats[key], 3) for key in ("mean", "ci_lower", "ci_upper"))
+        assert got == expected
 
 
 def test_prior_validation():
